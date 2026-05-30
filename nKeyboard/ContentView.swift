@@ -1,0 +1,78 @@
+// Xcode reindex trigger for HotkeyRecorderView visibility
+//
+//  ContentView.swift
+//  nKeyboard
+//
+//  Created by Noah on 30/5/26.
+//
+
+import SwiftUI
+
+struct ContentView: View {
+    @ObservedObject var manager: InputSourceManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Circle()
+                    .fill(manager.hasAccessibility ? Color.green : Color.red)
+                    .frame(width: 8, height: 8)
+                Text(manager.hasAccessibility ? "Accessibility granted" : "Accessibility required")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !manager.hasAccessibility {
+                    Button("Open Settings") { manager.openAccessibilitySettings() }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                }
+            }
+
+            Divider()
+
+            Toggle("Auto-revert to EN", isOn: $manager.isEnabled)
+                .toggleStyle(.switch)
+
+            HStack {
+                Text("Revert delay")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("", selection: $manager.timeout) {
+                    ForEach([1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0], id: \.self) { value in
+                        Text(formatTimeout(value)).tag(value)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 80)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Swap hotkey")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HotkeyRecorderView(hotkey: $manager.hotkey)
+            }
+
+            Divider()
+
+            Text(manager.statusText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(width: 240)
+    }
+}
+
+private func formatTimeout(_ seconds: Double) -> String {
+    if seconds < 60 {
+        return "\(Int(seconds))s"
+    }
+    let minutes = seconds / 60
+    return minutes == minutes.rounded() ? "\(Int(minutes))m" : String(format: "%.1fm", minutes)
+}
+
+#Preview {
+    ContentView(manager: InputSourceManager())
+}
