@@ -30,7 +30,7 @@ struct RecordedHotkey: Codable, Equatable {
             30: "]", 31: "O", 32: "U", 33: "[", 34: "I", 35: "P", 36: "↩",
             37: "L", 38: "J", 39: "'", 40: "K", 41: ";", 42: "\\", 43: ",",
             44: "/", 45: "N", 46: "M", 47: ".", 48: "⇥", 49: "Space",
-            51: "⌫", 53: "⎋", 55: "⌘", 56: "⇧", 57: "⇪", 58: "⌥", 59: "⌃",
+            50: "`", 51: "⌫", 53: "⎋", 55: "⌘", 56: "⇧", 57: "⇪", 58: "⌥", 59: "⌃",
             123: "←", 124: "→", 125: "↓", 126: "↑"
         ]
         return map[code] ?? "(\(code))"
@@ -60,6 +60,7 @@ class InputSourceManager: ObservableObject {
     private var progressTimer: Timer?
     private var revertStartTime: Date?
     private var inputSourceObserver: Any?
+    private var accessibilityObserver: Any?
     private var eventTap: CFMachPort?
 
     private var viKeyboard = "com.apple.inputmethod.VietnameseIM.VietnameseSimpleTelex"
@@ -75,6 +76,13 @@ class InputSourceManager: ObservableObject {
             self?.checkAccessibility()
         }
         checkAccessibility()
+        accessibilityObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.accessibility.api"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.checkAccessibility()
+        }
         isVietnamese = (getCurrentInputSourceID() == viKeyboard)
         startListening()
     }
@@ -97,7 +105,10 @@ class InputSourceManager: ObservableObject {
     }
 
     private func startListening() {
-        isEnabled = true
+        if let obs = inputSourceObserver {
+            DistributedNotificationCenter.default().removeObserver(obs)
+            inputSourceObserver = nil
+        }
         statusText = "Listening..."
         inputSourceObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -127,7 +138,6 @@ class InputSourceManager: ObservableObject {
     }
 
     private func stopListening() {
-        isEnabled = false
         statusText = "Idle"
         revertTimer?.invalidate()
         revertTimer = nil
@@ -227,7 +237,7 @@ class InputSourceManager: ObservableObject {
     private func handleInputSourceChange() {
         guard let currentID = getCurrentInputSourceID() else { return }
         isVietnamese = (currentID == viKeyboard)
-        if currentID == viKeyboard {
+        if currentID == viKeyboard, isEnabled {
             statusText = "Reverting in \(Int(timeout))s..."
             isReverting = true
             startProgressTimer()

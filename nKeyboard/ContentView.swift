@@ -31,6 +31,9 @@ struct ContentView: View {
 
             Toggle("Auto-revert to EN", isOn: $manager.isEnabled)
                 .toggleStyle(.switch)
+                .onChange(of: manager.isEnabled) { _, newValue in
+                    manager.setEnabled(newValue)
+                }
 
             HStack {
                 Text("Revert delay")
