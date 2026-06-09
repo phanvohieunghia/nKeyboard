@@ -17,8 +17,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var normalSymbolName: String {
         manager.isVietnamese
-            ? "button.angledbottom.horizontal.right.fill"
-            : "button.angledbottom.horizontal.right"
+            ? "button.angledbottom.horizontal.right"
+            : "button.angledbottom.horizontal.right.fill"
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -42,7 +42,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     isVi
                     ? "button.angledbottom.horizontal.right.fill"
                     : "button.angledbottom.horizontal.right"
-                self.statusItem.button?.image = NSImage(
+                statusItem.button?.image = NSImage(
                     systemSymbolName: name, accessibilityDescription: "nKeyboard")
             }
             .store(in: &cancellables)
@@ -74,7 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentSize = NSSize(width: 240, height: 300)
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(
-            rootView: ContentView(manager: manager)
+            rootView: ContentView(manager: manager, windowMover: manager.windowMover)
         )
     }
 
@@ -92,6 +92,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             popover.performClose(nil)
         } else {
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+            // Accessory apps aren't active by default, so the popover window never
+            // becomes truly key — its controls then ignore the first click and only
+            // respond after a hover wakes their tracking. Activating fixes that.
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.keyWindow?.makeFirstResponder(nil)
             popover.contentViewController?.view.window?.makeKey()
         }
     }

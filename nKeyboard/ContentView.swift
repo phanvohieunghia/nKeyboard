@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var manager: InputSourceManager
+    @ObservedObject var windowMover: WindowMover
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -28,26 +29,29 @@ struct ContentView: View {
             }
 
             Divider()
-
-            Toggle("Auto-revert to EN", isOn: $manager.isEnabled)
-                .toggleStyle(.switch)
-                .onChange(of: manager.isEnabled) { _, newValue in
-                    manager.setEnabled(newValue)
-                }
+            HStack {
+                Text("Auto-revert to EN")
+                Spacer()
+                Toggle("", isOn: $manager.isEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .onChange(of: manager.isEnabled) { _, newValue in
+                        manager.setEnabled(newValue)
+                    }
+            }
 
             HStack {
                 Text("Revert delay")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                 Spacer()
                 Picker("", selection: $manager.timeout) {
-                    ForEach([1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0], id: \.self) { value in
+                    ForEach([1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0], id: \.self) {
+                        value in
                         Text(formatTimeout(value)).tag(value)
                     }
                 }
-                .labelsHidden()
-                .frame(width: 80)
-            }
 
+            }
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
@@ -59,9 +63,19 @@ struct ContentView: View {
 
             Divider()
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Move window to next screen")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HotkeyRecorderView(hotkey: $windowMover.hotkey)
+            }
+
+            Divider()
+
             Text(manager.statusText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
         }
         .padding(14)
         .frame(width: 240)
@@ -77,5 +91,5 @@ private func formatTimeout(_ seconds: Double) -> String {
 }
 
 #Preview {
-    ContentView(manager: InputSourceManager())
+    ContentView(manager: InputSourceManager(), windowMover: WindowMover())
 }

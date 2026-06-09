@@ -1,0 +1,45 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Build & Run
+
+Open `nKeyboard.xcodeproj` in Xcode and build/run from there (`⌘R`). There is no CLI build command configured.
+
+Format code with:
+```
+swift-format --recursive --in-place nKeyboard/
+```
+
+Line length is 100 characters (configured in `.swift-format`).
+
+## Architecture
+
+nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboard input source from Vietnamese back to English after a configurable idle timeout.
+
+**Entry point:** `nKeyboardApp` uses `@NSApplicationDelegateAdaptor` to hand off to `AppDelegate`, which owns the `NSStatusItem`, `NSPopover`, and a single `InputSourceManager` instance. The app runs as `.accessory` (no Dock icon).
+
+**`InputSourceManager`** (the core model, `ObservableObject`) manages:
+- Detecting the current input source via `TISCopyCurrentKeyboardInputSource` (Carbon/TIS)
+- Listening for input source changes via `DistributedNotificationCenter` (`kTISNotifySelectedKeyboardInputSourceChanged`)
+- A `CGEvent` tap (`.cgSessionEventTap`, listen-only) to intercept all key-down events for hotkey detection and revert-timer resets
+- Auto-revert logic: when Vietnamese is active and a key is pressed, a `Timer` fires after `timeout` seconds to switch back to `com.apple.keylayout.ABC`
+- A secondary hotkey to move the frontmost window to the next screen using `AXUIElement` APIs
+- Persisting `hotkey` and `moveWindowHotkey` as JSON in `UserDefaults`
+
+**`AppDelegate`** observes `manager.$isVietnamese`, `manager.$isReverting`, and `manager.$revertProgress` via Combine to update the status bar icon (filled = Vietnamese active, animated circle = revert countdown).
+
+**`ContentView`** is the popover UI: accessibility status, enable toggle, timeout picker, two `HotkeyRecorderView` instances (swap hotkey and move-window hotkey).
+
+**`HotkeyRecorderView`** captures a key+modifiers combination using `NSEvent.addLocalMonitorForEvents`. Records a `RecordedHotkey` (keyCode + CGEventFlags modifiers).
+
+**`KeyCapView`** renders a single key label with a keycap-style visual.
+
+## Key Identifiers
+
+- Vietnamese input source: `com.apple.inputmethod.VietnameseIM.VietnameseSimpleTelex`
+- English input source: `com.apple.keylayout.ABC`
+
+## Required Permissions
+
+The app requires **Accessibility** permission (`AXIsProcessTrusted`) for the CGEvent tap and window-move feature. It prompts on first launch via `AXIsProcessTrustedWithOptions`.

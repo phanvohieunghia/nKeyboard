@@ -17,23 +17,93 @@ struct RecordedHotkey: Codable, Equatable {
         return parts
     }
 
+    /// Combo formatted per Apple conventions: modifiers (⌃⌥⇧⌘) grouped together,
+    /// a single space, then the main key glyph. E.g. `⌘ /`, `⇧⌘ K`.
     var displayString: String {
-        keyParts.joined()
+        let flags = CGEventFlags(rawValue: modifiers)
+        var mods = ""
+        if flags.contains(.maskControl) { mods += "⌃" }
+        if flags.contains(.maskAlternate) { mods += "⌥" }
+        if flags.contains(.maskShift) { mods += "⇧" }
+        if flags.contains(.maskCommand) { mods += "⌘" }
+        let key = Self.keyGlyph(keyCode)
+        return mods.isEmpty ? key : "\(mods) \(key)"
     }
 
+    /// Spelled-out combo for VoiceOver, e.g. "Command Slash".
+    var accessibilityLabel: String {
+        let flags = CGEventFlags(rawValue: modifiers)
+        var names: [String] = []
+        if flags.contains(.maskControl) { names.append("Control") }
+        if flags.contains(.maskAlternate) { names.append("Option") }
+        if flags.contains(.maskShift) { names.append("Shift") }
+        if flags.contains(.maskCommand) { names.append("Command") }
+        names.append(Self.keyGlyph(keyCode))
+        return names.joined(separator: " ")
+    }
+
+    private static let keyCodeMap: [Int64: String] = [
+        0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X",
+        8: "C", 9: "V", 11: "B", 12: "Q", 13: "W", 14: "E", 15: "R",
+        16: "Y", 17: "T", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6",
+        23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0",
+        30: "]", 31: "O", 32: "U", 33: "[", 34: "I", 35: "P", 36: "↩",
+        37: "L", 38: "J", 39: "'", 40: "K", 41: ";", 42: "\\", 43: ",",
+        44: "/", 45: "N", 46: "M", 47: ".", 48: "⇥", 49: "Space",
+        50: "`", 51: "⌫", 53: "⎋", 55: "⌘", 56: "⇧", 57: "⇪", 58: "⌥",
+        59: "⌃", 123: "←", 124: "→", 125: "↓", 126: "↑",
+    ]
+
     static func keyCodeName(_ code: Int64) -> String {
-        let map: [Int64: String] = [
-            0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X",
-            8: "C", 9: "V", 11: "B", 12: "Q", 13: "W", 14: "E", 15: "R",
-            16: "Y", 17: "T", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6",
-            23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0",
-            30: "]", 31: "O", 32: "U", 33: "[", 34: "I", 35: "P", 36: "↩",
-            37: "L", 38: "J", 39: "'", 40: "K", 41: ";", 42: "\\", 43: ",",
-            44: "/", 45: "N", 46: "M", 47: ".", 48: "⇥", 49: "Space",
-            50: "`", 51: "⌫", 53: "⎋", 55: "⌘", 56: "⇧", 57: "⇪", 58: "⌥", 59: "⌃",
-            123: "←", 124: "→", 125: "↓", 126: "↑"
-        ]
-        return map[code] ?? "(\(code))"
+        return keyCodeMap[code] ?? "(\(code))"
+    }
+
+    /// Glyphs for keys that have no printable character.
+    private static let specialGlyphs: [Int64: String] = [
+        36: "↩", 76: "↩", 48: "⇥", 49: "␣", 51: "⌫", 53: "⎋",
+        123: "←", 124: "→", 125: "↓", 126: "↑",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6",
+        98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
+    ]
+
+    /// Glyph shown for a key: special glyph, else the printable character for
+    /// the *current* keyboard layout (not hardcoded QWERTY), else a fallback.
+    static func keyGlyph(_ code: Int64) -> String {
+        if let glyph = specialGlyphs[code] { return glyph }
+        if let character = layoutCharacter(for: code) { return character }
+        return keyCodeName(code)
+    }
+
+    private static func layoutCharacter(for code: Int64) -> String? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+            let layoutPtr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+        else { return nil }
+
+        let layoutData = Unmanaged<CFData>.fromOpaque(layoutPtr).takeUnretainedValue() as Data
+        var result: String?
+        layoutData.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            let layout = base.assumingMemoryBound(to: UCKeyboardLayout.self)
+            var deadKeyState: UInt32 = 0
+            var chars = [UniChar](repeating: 0, count: 4)
+            var length = 0
+            let status = UCKeyTranslate(
+                layout,
+                UInt16(code),
+                UInt16(kUCKeyActionDisplay),
+                0,
+                UInt32(LMGetKbdType()),
+                UInt32(kUCKeyTranslateNoDeadKeysBit),
+                &deadKeyState,
+                chars.count,
+                &length,
+                &chars)
+            guard status == noErr, length > 0 else { return }
+            let string = String(utf16CodeUnits: chars, count: length)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !string.isEmpty { result = string.uppercased() }
+        }
+        return result
     }
 }
 
@@ -54,6 +124,7 @@ class InputSourceManager: ObservableObject {
             }
         }
     }
+    let windowMover = WindowMover()
 
     private var accessibilityTimer: Timer?
     private var revertTimer: Timer?
@@ -68,7 +139,8 @@ class InputSourceManager: ObservableObject {
 
     init() {
         if let data = UserDefaults.standard.data(forKey: "hotkey"),
-            let saved = try? JSONDecoder().decode(RecordedHotkey.self, from: data) {
+            let saved = try? JSONDecoder().decode(RecordedHotkey.self, from: data)
+        {
             hotkey = saved
         }
         accessibilityTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) {
@@ -123,7 +195,8 @@ class InputSourceManager: ObservableObject {
     private func startProgressTimer() {
         revertStartTime = Date()
         progressTimer?.invalidate()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) {
+            [weak self] _ in
             guard let self else { return }
             let elapsed = Date().timeIntervalSince(self.revertStartTime ?? Date())
             self.revertProgress = max(0, 1.0 - elapsed / self.timeout)
@@ -183,15 +256,33 @@ class InputSourceManager: ObservableObject {
     }
 
     func handleKeyEvent(keyCode: Int64, flags: CGEventFlags) {
+        let pressedFlags = flags.intersection([
+            .maskCommand, .maskShift, .maskAlternate, .maskControl,
+        ])
+
         if let hk = hotkey,
             keyCode == hk.keyCode,
-            flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
-                == CGEventFlags(rawValue: hk.modifiers) {
+            pressedFlags == CGEventFlags(rawValue: hk.modifiers)
+        {
+            // Capture the target synchronously, before any pending auto-revert can
+            // fire and change the current source out from under us. A relative
+            // toggle read inside the async block could otherwise see a state that
+            // auto-revert just flipped, sending the swap to the wrong language.
+            let target = (getCurrentInputSourceID() == viKeyboard) ? enKeyboard : viKeyboard
             DispatchQueue.main.async {
                 self.revertTimer?.invalidate()
                 self.revertTimer = nil
-                self.toggleInputSource(defaultID: self.enKeyboard, alternateID: self.viKeyboard)
+                self.switchTo(sourceID: target)
                 self.statusText = "Swapped"
+            }
+            return
+        }
+
+        if windowMover.matches(keyCode: keyCode, flags: flags) {
+            DispatchQueue.main.async {
+                if let status = self.windowMover.moveToNextScreen() {
+                    self.statusText = status
+                }
             }
             return
         }
@@ -204,7 +295,8 @@ class InputSourceManager: ObservableObject {
             self.isReverting = true
             self.startProgressTimer()
             self.revertTimer?.invalidate()
-            self.revertTimer = Timer.scheduledTimer(withTimeInterval: self.timeout, repeats: false) {
+            self.revertTimer = Timer.scheduledTimer(withTimeInterval: self.timeout, repeats: false)
+            {
                 [weak self] _ in
                 guard let self else { return }
                 self.switchTo(sourceID: self.enKeyboard)
@@ -236,6 +328,7 @@ class InputSourceManager: ObservableObject {
 
     private func handleInputSourceChange() {
         guard let currentID = getCurrentInputSourceID() else { return }
+        print("currentID \(currentID)")
         isVietnamese = (currentID == viKeyboard)
         if currentID == viKeyboard, isEnabled {
             statusText = "Reverting in \(Int(timeout))s..."
@@ -260,6 +353,7 @@ class InputSourceManager: ObservableObject {
             if isEnabled { statusText = "Listening..." }
         }
     }
+
     private func getInputSources() -> [TISInputSource] {
         guard
             let sources = TISCreateInputSourceList(nil, false)?
@@ -304,6 +398,7 @@ class InputSourceManager: ObservableObject {
             handler()
         }
     }
+
     func printAllInputSources() {
         guard
             let sources = TISCreateInputSourceList(nil, false)?
