@@ -52,13 +52,25 @@ struct ContentView: View {
                 }
 
             }
-            Divider()
+            HStack {
+                Text("Built-in Telex")
+                Spacer()
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { manager.isTelexEnabled },
+                        set: { _ in manager.toggleTelex() }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Swap hotkey")
+                Text("Telex toggle hotkey")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                HotkeyRecorderView(hotkey: $manager.hotkey)
+                HotkeyRecorderView(hotkey: $manager.telexHotkey)
             }
 
             Divider()

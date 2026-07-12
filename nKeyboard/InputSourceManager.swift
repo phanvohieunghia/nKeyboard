@@ -115,14 +115,19 @@ class InputSourceManager: ObservableObject {
     @Published var revertProgress: Double = 1.0
     @Published var statusText: String = "Idle"
     @Published var timeout: Double = 10.0
-    @Published var hotkey: RecordedHotkey? {
+    @Published var telexHotkey: RecordedHotkey? {
         didSet {
-            if let hk = hotkey, let data = try? JSONEncoder().encode(hk) {
-                UserDefaults.standard.set(data, forKey: "hotkey")
+            if let hk = telexHotkey, let data = try? JSONEncoder().encode(hk) {
+                UserDefaults.standard.set(data, forKey: "telexHotkey")
             } else {
-                UserDefaults.standard.removeObject(forKey: "hotkey")
+                UserDefaults.standard.removeObject(forKey: "telexHotkey")
             }
         }
+    }
+    /// Built-in Telex engine (ported from OpenKey): when on, Vietnamese is
+    /// composed on top of the system's default (English) layout.
+    @Published var isTelexEnabled: Bool = false {
+        didSet { UserDefaults.standard.set(isTelexEnabled, forKey: "telexEnabled") }
     }
     let windowMover = WindowMover()
 
@@ -138,11 +143,13 @@ class InputSourceManager: ObservableObject {
     private var enKeyboard = "com.apple.keylayout.ABC"
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: "hotkey"),
+        if let data = UserDefaults.standard.data(forKey: "telexHotkey"),
             let saved = try? JSONDecoder().decode(RecordedHotkey.self, from: data)
         {
-            hotkey = saved
+            telexHotkey = saved
         }
+        TelexEngineSetup()
+        isTelexEnabled = UserDefaults.standard.bool(forKey: "telexEnabled")
         accessibilityTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) {
             [weak self] _ in
             self?.checkAccessibility()
@@ -227,20 +234,43 @@ class InputSourceManager: ObservableObject {
     }
 
     private func startKeyEventTap() {
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        // Active tap (not listen-only): the Telex engine must be able to
+        // swallow key events and post its own replacements.
+        let mask =
+            CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+            | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
         let selfPtr = Unmanaged.passRetained(self)
         eventTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .listenOnly,
+            options: .defaultTap,
             eventsOfInterest: mask,
-            callback: { _, _, event, userInfo in
-                if let ptr = userInfo {
-                    let manager = Unmanaged<InputSourceManager>.fromOpaque(ptr)
-                        .takeUnretainedValue()
-                    let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-                    let flags = event.flags
-                    manager.handleKeyEvent(keyCode: keyCode, flags: flags)
+            callback: { proxy, type, event, userInfo in
+                guard let ptr = userInfo else { return Unmanaged.passUnretained(event) }
+                let manager = Unmanaged<InputSourceManager>.fromOpaque(ptr)
+                    .takeUnretainedValue()
+
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let tap = manager.eventTap {
+                        CGEvent.tapEnable(tap: tap, enable: true)
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
+                if type == .leftMouseDown || type == .rightMouseDown {
+                    // A click likely moved the caret: drop the current word.
+                    TelexEngineNewSession()
+                    return Unmanaged.passUnretained(event)
+                }
+
+                let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+                let flags = event.flags
+                let matchedHotkey = manager.handleKeyEvent(keyCode: keyCode, flags: flags)
+                if matchedHotkey {
+                    return nil
+                }
+                if manager.isTelexEnabled, TelexEngineHandleKeyDown(proxy, event) {
+                    return nil
                 }
                 return Unmanaged.passUnretained(event)
             },
@@ -255,27 +285,22 @@ class InputSourceManager: ObservableObject {
         }
     }
 
-    func handleKeyEvent(keyCode: Int64, flags: CGEventFlags) {
+    /// Returns true when the key matched one of the registered hotkeys
+    /// (the event should then be swallowed by the tap).
+    @discardableResult
+    func handleKeyEvent(keyCode: Int64, flags: CGEventFlags) -> Bool {
         let pressedFlags = flags.intersection([
             .maskCommand, .maskShift, .maskAlternate, .maskControl,
         ])
 
-        if let hk = hotkey,
+        if let hk = telexHotkey,
             keyCode == hk.keyCode,
             pressedFlags == CGEventFlags(rawValue: hk.modifiers)
         {
-            // Capture the target synchronously, before any pending auto-revert can
-            // fire and change the current source out from under us. A relative
-            // toggle read inside the async block could otherwise see a state that
-            // auto-revert just flipped, sending the swap to the wrong language.
-            let target = (getCurrentInputSourceID() == viKeyboard) ? enKeyboard : viKeyboard
             DispatchQueue.main.async {
-                self.revertTimer?.invalidate()
-                self.revertTimer = nil
-                self.switchTo(sourceID: target)
-                self.statusText = "Swapped"
+                self.toggleTelex()
             }
-            return
+            return true
         }
 
         if windowMover.matches(keyCode: keyCode, flags: flags) {
@@ -284,11 +309,11 @@ class InputSourceManager: ObservableObject {
                     self.statusText = status
                 }
             }
-            return
+            return true
         }
 
         guard isEnabled, let currentID = getCurrentInputSourceID(), currentID == viKeyboard else {
-            return
+            return false
         }
         DispatchQueue.main.async {
             self.statusText = "Reverting in \(Int(self.timeout))s..."
@@ -306,6 +331,27 @@ class InputSourceManager: ObservableObject {
                     self.statusText = "Listening..."
                 }
             }
+        }
+        return false
+    }
+
+    /// Toggle between the built-in Telex engine and the machine's default
+    /// typing. Enabling forces the system layout to English so the engine
+    /// composes Vietnamese on top of it.
+    func toggleTelex() {
+        isTelexEnabled.toggle()
+        TelexEngineNewSession()
+        if isTelexEnabled {
+            revertTimer?.invalidate()
+            revertTimer = nil
+            isReverting = false
+            stopProgressTimer()
+            if getCurrentInputSourceID() != enKeyboard {
+                switchTo(sourceID: enKeyboard)
+            }
+            statusText = "Telex on"
+        } else {
+            statusText = isEnabled ? "Listening..." : "Idle"
         }
     }
 
@@ -330,6 +376,12 @@ class InputSourceManager: ObservableObject {
         guard let currentID = getCurrentInputSourceID() else { return }
         print("currentID \(currentID)")
         isVietnamese = (currentID == viKeyboard)
+        // Avoid double composition: the system Vietnamese IM and the built-in
+        // Telex engine must never be active at the same time.
+        if currentID == viKeyboard, isTelexEnabled {
+            isTelexEnabled = false
+            TelexEngineNewSession()
+        }
         if currentID == viKeyboard, isEnabled {
             statusText = "Reverting in \(Int(timeout))s..."
             isReverting = true
@@ -354,16 +406,6 @@ class InputSourceManager: ObservableObject {
         }
     }
 
-    private func getInputSources() -> [TISInputSource] {
-        guard
-            let sources = TISCreateInputSourceList(nil, false)?
-                .takeRetainedValue() as? [TISInputSource]
-        else {
-            return []
-        }
-        return sources
-    }
-
     func switchTo(sourceID: String) {
         guard
             let sources = TISCreateInputSourceList(nil, false)?
@@ -380,12 +422,6 @@ class InputSourceManager: ObservableObject {
                 return
             }
         }
-    }
-
-    func toggleInputSource(defaultID: String, alternateID: String) {
-        let current = getCurrentInputSourceID() ?? defaultID
-        let next = (current == defaultID) ? alternateID : defaultID
-        switchTo(sourceID: next)
     }
 
     func observeInputSourceChange(handler: @escaping () -> Void) {

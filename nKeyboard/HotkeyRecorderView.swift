@@ -130,7 +130,7 @@ struct HotkeyRecorderView: View {
 
             let flags = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
             let relevant = flags.intersection([
-                .maskCommand, .maskShift, .maskAlternate, .maskControl
+                .maskCommand, .maskShift, .maskAlternate, .maskControl,
             ])
 
             // Require at least one modifier so we never swallow normal typing.

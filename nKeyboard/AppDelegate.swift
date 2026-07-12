@@ -15,10 +15,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var manager = InputSourceManager()
     private var cancellables = Set<AnyCancellable>()
 
+    /// Filled symbol = Vietnamese typing active (system IM or built-in Telex).
+    private func symbolName(vietnamese: Bool, telex: Bool) -> String {
+        vietnamese || telex
+            ? "button.angledbottom.horizontal.right.fill"
+            : "button.angledbottom.horizontal.right"
+    }
+
     private var normalSymbolName: String {
-        manager.isVietnamese
-            ? "button.angledbottom.horizontal.right"
-            : "button.angledbottom.horizontal.right.fill"
+        symbolName(vietnamese: manager.isVietnamese, telex: manager.isTelexEnabled)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -38,12 +43,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isVi in
                 guard let self, !self.manager.isReverting else { return }
-                let name =
-                    isVi
-                    ? "button.angledbottom.horizontal.right.fill"
-                    : "button.angledbottom.horizontal.right"
                 statusItem.button?.image = NSImage(
-                    systemSymbolName: name, accessibilityDescription: "nKeyboard")
+                    systemSymbolName: self.symbolName(
+                        vietnamese: isVi, telex: self.manager.isTelexEnabled),
+                    accessibilityDescription: "nKeyboard")
+            }
+            .store(in: &cancellables)
+
+        manager.$isTelexEnabled
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] telexOn in
+                guard let self, !self.manager.isReverting else { return }
+                statusItem.button?.image = NSImage(
+                    systemSymbolName: self.symbolName(
+                        vietnamese: self.manager.isVietnamese, telex: telexOn),
+                    accessibilityDescription: "nKeyboard")
             }
             .store(in: &cancellables)
 
