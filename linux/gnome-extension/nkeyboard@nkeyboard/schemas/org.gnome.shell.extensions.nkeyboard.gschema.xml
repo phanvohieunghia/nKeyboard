@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nkeyboard"
+          path="/org/gnome/shell/extensions/nkeyboard/">
+    <key name="toggle-vietnamese" type="as">
+      <default><![CDATA[['<Control><Alt>v']]]></default>
+      <summary>Toggle Vietnamese (Telex) on/off</summary>
+    </key>
+    <key name="move-window-next-monitor" type="as">
+      <default><![CDATA[['<Control><Alt>m']]]></default>
+      <summary>Move the focused window to the next monitor</summary>
+    </key>
+  </schema>
+</schemalist>
