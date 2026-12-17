@@ -1,0 +1,60 @@
+# Build the Linux .deb packages and attach them to the GitHub Release of a tag.
+# Release a new version:  git tag v1.0.1 && git push origin v1.0.1
+name: Linux release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            cmake g++ make pkg-config libibus-1.0-dev libglib2.0-bin dpkg-dev file
+      - name: Build and test
+        run: |
+          cmake -S linux -B build-linux -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build-linux -j"$(nproc)"
+          (cd build-linux && ctest --output-on-failure)
+      - name: Package
+        run: |
+          (cd build-linux && cpack -G DEB)
+          # Stable name so releases/latest/download/nkeyboard_<arch>.deb always works.
+          cp build-linux/nkeyboard_*_${{ matrix.arch }}.deb nkeyboard_${{ matrix.arch }}.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ matrix.arch }}
+          path: nkeyboard_${{ matrix.arch }}.deb
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+          gh release upload "$TAG" nkeyboard_*.deb -R "$GITHUB_REPOSITORY" --clobber

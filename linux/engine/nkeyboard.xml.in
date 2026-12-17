@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+  <name>org.freedesktop.IBus.nKeyboard</name>
+  <description>nKeyboard Vietnamese input method</description>
+  <exec>@ENGINE_EXEC@ --ibus</exec>
+  <version>@PROJECT_VERSION@</version>
+  <author>nKeyboard</author>
+  <license>GPL-3.0</license>
+  <homepage></homepage>
+  <textdomain>nkeyboard</textdomain>
+  <engines>
+    <engine>
+      <name>nkeyboard</name>
+      <language>vi</language>
+      <license>GPL-3.0</license>
+      <author>nKeyboard</author>
+      <icon>input-keyboard</icon>
+      <layout>us</layout>
+      <longname>Vietnamese (nKeyboard Telex)</longname>
+      <description>Telex (OpenKey engine), auto-reverts to English after idle</description>
+      <rank>99</rank>
+      <symbol>VI</symbol>
+    </engine>
+  </engines>
+</component>

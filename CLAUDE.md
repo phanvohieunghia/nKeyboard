@@ -43,3 +43,11 @@ nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboar
 ## Required Permissions
 
 The app requires **Accessibility** permission (`AXIsProcessTrusted`) for the CGEvent tap and window-move feature. It prompts on first launch via `AXIsProcessTrustedWithOptions`.
+
+## Linux port (`linux/`)
+
+GNOME/Wayland version, see `linux/README.md`. Build `.deb` packages via Docker with `linux/build.sh` (`ARCHES=amd64` for one arch); output in `linux/dist/`.
+
+- `linux/engine/telex_session.{h,cpp}`: platform-neutral wrapper over the shared OpenKey engine (`nKeyboard/TelexEngine/*.cpp`, compiled as-is). Keeps the current word as IBus preedit instead of posting backspaces. Unit-tested by `linux/tests/telex_test.cpp` (runs via `ctest`, also compiles natively on macOS).
+- `linux/engine/nkeyboard_engine.cpp`: IBus engine; VI/EN mode, auto-revert timer, config in `~/.config/nkeyboard/engine.ini`, D-Bus service `io.github.nkeyboard.Engine` (Toggle, SetVietnamese, SetAutoRevert, SetTimeout, GetState, signal StateChanged).
+- `linux/gnome-extension/nkeyboard@nkeyboard/`: GNOME Shell 45+ extension: panel icon + menu (talks to the engine over D-Bus), keybindings `toggle-vietnamese` and `move-window-next-monitor` (GSettings schema), prefs shortcut recorder.

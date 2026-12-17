@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# Let ibus-daemon see the new component without waiting for a cache rebuild.
+if [ "$1" = "configure" ] && command -v ibus >/dev/null 2>&1; then
+    ibus write-cache --system >/dev/null 2>&1 || true
+fi
+exit 0
