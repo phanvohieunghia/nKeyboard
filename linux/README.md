@@ -33,7 +33,7 @@ Sau khi cài:
 1. **Đăng xuất rồi đăng nhập lại** (để IBus và GNOME Shell nhận engine và extension mới).
 2. Vào Settings → Keyboard → Input Sources → **+** → Vietnamese → **Vietnamese (nKeyboard Telex)**.
    Nên chỉ để lại nguồn nhập này (engine đã tự có chế độ English).
-3. Bật extension:
+3. (Tuỳ chọn) Bật extension:
    ```bash
    gnome-extensions enable nkeyboard@nkeyboard
    ```
@@ -94,5 +94,6 @@ ibus restart
 ## Giới hạn
 
 - Chỉ hỗ trợ GNOME (45 đến 49). Engine IBus vẫn chạy trên KDE/X11, nhưng icon và phím tắt cần extension GNOME.
-- Hotkey chỉ ăn khi phiên GNOME đang chạy extension. Khi không có extension, có thể bật/tắt
-  tiếng Việt bằng lệnh `gdbus ... .Toggle`.
+- Ubuntu 22.04 (GNOME 42) không cài được.
+- Không có extension vẫn gõ và bật/tắt tiếng Việt được (`Ctrl+Alt+V` có sẵn trong engine, hoặc menu
+  bàn phím của GNOME). Đổi phím tắt, đếm ngược và chuyển cửa sổ thì cần extension.
