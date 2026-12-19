@@ -10,6 +10,17 @@ case "$(uname -m)" in
     *) echo "Kiến trúc $(uname -m) chưa được hỗ trợ" >&2; exit 1 ;;
 esac
 
+if ! command -v apt-get >/dev/null; then
+    echo "Script này chỉ hỗ trợ distro dùng apt (Ubuntu, Debian)." >&2
+    exit 1
+fi
+GNOME="$(dpkg-query -W -f='${Version}' gnome-shell 2>/dev/null || true)"
+if [ -z "$GNOME" ] || dpkg --compare-versions "$GNOME" lt 45; then
+    echo "nKeyboard cần GNOME 45 trở lên (Ubuntu 24.04+, Debian 13+)." >&2
+    echo "Máy này: GNOME ${GNOME:-chưa cài}." >&2
+    exit 1
+fi
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 DEB="$TMP/nkeyboard_${ARCH}.deb"

@@ -56,7 +56,7 @@ constexpr const char* kIntrospection = R"XML(
 </node>)XML";
 
 struct State {
-    bool vietnamese = false;
+    bool vietnamese = true;  // picking this input source means "type Vietnamese"
     bool autoRevert = true;
     guint timeoutSec = 10;
     guint revertSource = 0;
@@ -65,6 +65,8 @@ struct State {
 
 TelexSession* session = nullptr;
 IBusEngine* focused = nullptr;
+bool passwordField = false;       // focused field is a password/PIN: never compose
+IBusProperty* modeProp = nullptr;  // VI/EN switch in the desktop's own input menu
 GDBusConnection* dbus = nullptr;
 
 // ---------- config (~/.config/nkeyboard/engine.ini) ----------
@@ -110,6 +112,22 @@ void emitState() {
     if (!dbus) return;
     g_dbus_connection_emit_signal(dbus, nullptr, kObjectPath, kInterface, "StateChanged",
                                   stateVariant(), nullptr);
+}
+
+/// GNOME shows the symbol of the "InputMode" property in the top bar, so the
+/// mode is visible and switchable even without our Shell extension.
+void syncModeProperty() {
+    ibus_property_set_symbol(modeProp, ibus_text_new_from_static_string(S.vietnamese ? "VI" : "EN"));
+    ibus_property_set_state(modeProp, S.vietnamese ? PROP_STATE_CHECKED : PROP_STATE_UNCHECKED);
+    if (focused) ibus_engine_update_property(focused, modeProp);
+}
+
+void createModeProperty() {
+    modeProp = ibus_property_new(
+        "InputMode", PROP_TYPE_TOGGLE, ibus_text_new_from_static_string("Tiếng Việt (Telex)"), "",
+        ibus_text_new_from_static_string("Ctrl+Alt+V"), TRUE, TRUE, PROP_STATE_CHECKED, nullptr);
+    g_object_ref_sink(modeProp);
+    syncModeProperty();
 }
 
 void showPreedit(IBusEngine* e) {
@@ -171,6 +189,7 @@ void setVietnamese(bool on) {
         flushFocused();
     S.vietnamese = on;
     armRevert();
+    syncModeProperty();
     emitState();
 }
 
@@ -225,8 +244,18 @@ void onBusAcquired(GDBusConnection* connection, const gchar*, gpointer) {
 
 gboolean nkProcessKeyEvent(IBusEngine* e, guint keyval, guint, guint state) {
     if (state & IBUS_RELEASE_MASK) return FALSE;
-    if (!S.vietnamese) return FALSE;
     if (TelexSession::isModifierKey(keyval)) return FALSE;
+
+    // Built-in toggle. With the Shell extension enabled the compositor grabs
+    // its own shortcut first, so the same keys never toggle twice.
+    const guint mods = state & (IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_SHIFT_MASK |
+                                IBUS_MOD4_MASK | IBUS_SUPER_MASK);
+    if (mods == (IBUS_CONTROL_MASK | IBUS_MOD1_MASK) &&
+        (keyval == IBUS_KEY_v || keyval == IBUS_KEY_V)) {
+        setVietnamese(!S.vietnamese);
+        return TRUE;
+    }
+    if (!S.vietnamese || passwordField) return FALSE;
 
     const guint shortcutMods = IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_MOD4_MASK |
                                IBUS_SUPER_MASK | IBUS_HYPER_MASK | IBUS_META_MASK;
@@ -245,6 +274,18 @@ void nkFocusIn(IBusEngine* e) {
     focused = e;
     session->reset();
     IBUS_ENGINE_CLASS(nk_engine_parent_class)->focus_in(e);
+    IBusPropList* props = ibus_prop_list_new();
+    ibus_prop_list_append(props, modeProp);
+    ibus_engine_register_properties(e, props);
+}
+
+void nkPropertyActivate(IBusEngine*, const gchar* name, guint) {
+    if (!strcmp(name, "InputMode")) setVietnamese(!S.vietnamese);
+}
+
+void nkSetContentType(IBusEngine*, guint purpose, guint) {
+    passwordField =
+        purpose == IBUS_INPUT_PURPOSE_PASSWORD || purpose == IBUS_INPUT_PURPOSE_PIN;
 }
 
 void nkFocusOut(IBusEngine* e) {
@@ -283,6 +324,8 @@ static void nk_engine_class_init(NkEngineClass* klass) {
     engineClass->focus_out = nkFocusOut;
     engineClass->reset = nkReset;
     engineClass->disable = nkDisable;
+    engineClass->property_activate = nkPropertyActivate;
+    engineClass->set_content_type = nkSetContentType;
 }
 
 static void nk_engine_init(NkEngine*) {}
@@ -291,6 +334,7 @@ int main(int argc, char** argv) {
     ibus_init();
     loadConfig();
     session = new TelexSession();
+    createModeProperty();
 
     IBusBus* bus = ibus_bus_new();
     if (!ibus_bus_is_connected(bus)) {
