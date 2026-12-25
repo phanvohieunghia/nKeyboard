@@ -4,11 +4,20 @@
           path="/org/gnome/shell/extensions/nkeyboard/">
     <key name="toggle-vietnamese" type="as">
       <default><![CDATA[['<Control><Alt>v']]]></default>
-      <summary>Toggle Vietnamese (Telex) on/off</summary>
+      <summary>Switch between Telex and the normal keyboard layout</summary>
     </key>
     <key name="move-window-next-monitor" type="as">
       <default><![CDATA[['<Control><Alt>m']]]></default>
       <summary>Move the focused window to the next monitor</summary>
+    </key>
+    <key name="auto-revert" type="b">
+      <default>true</default>
+      <summary>Switch back to the normal layout after a pause in typing</summary>
+    </key>
+    <key name="revert-timeout" type="u">
+      <range min="1" max="3600"/>
+      <default>10</default>
+      <summary>Seconds without typing before switching back</summary>
     </key>
   </schema>
 </schemalist>

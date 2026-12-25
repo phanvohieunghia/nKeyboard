@@ -1,8 +1,9 @@
 // nKeyboard for GNOME Shell (45+).
 //
-// Talks to the IBus engine (ibus-engine-nkeyboard) over D-Bus and provides
-// what the macOS menu bar app does: status icon with revert countdown,
-// settings menu, Telex hotkey and "move window to next screen" hotkey.
+// Switches between two input sources: the nKeyboard IBus engine (always Telex)
+// and the normal keyboard layout. Provides what the macOS menu bar app does:
+// status icon with revert countdown, settings menu, switch hotkey, auto-revert
+// and "move window to next screen" hotkey.
 
 import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
@@ -16,22 +17,150 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const BUS_NAME = 'io.github.nkeyboard.Engine';
 const OBJECT_PATH = '/io/github/nkeyboard/Engine';
 const INTERFACE = 'io.github.nkeyboard.Engine';
+const FLUSH_TIMEOUT_MS = 300;
+const TELEX_ID = 'nkeyboard';
 const TIMEOUTS = [5, 10, 15, 30, 60];
+
+const isTelex = source => source?.type === 'ibus' && source.id === TELEX_ID;
+
+/** Switches between Telex and the normal layout, and back after a pause. */
+class SourceSwitcher {
+    constructor(settings, onChanged) {
+        this._settings = settings;
+        this._onChanged = onChanged;
+        this._manager = getInputSourceManager();
+        this._layoutId = null; // normal layout used last
+        this._deadline = 0; // monotonic µs, 0 = no countdown
+        this._tickId = 0;
+
+        this._sourceId = this._manager.connect('current-source-changed',
+            () => this._sourceChanged());
+        this._keyId = Gio.DBus.session.signal_subscribe(
+            BUS_NAME, INTERFACE, 'KeyTyped', OBJECT_PATH, null,
+            Gio.DBusSignalFlags.NONE, () => this._restartCountdown());
+        this._settingsId = settings.connect('changed', () => {
+            if (this._deadline)
+                this._restartCountdown();
+            this._onChanged();
+        });
+        this._sourceChanged();
+    }
+
+    get current() {
+        return this._manager.currentSource;
+    }
+
+    get telex() {
+        return isTelex(this.current);
+    }
+
+    /** Seconds left before going back to the normal layout (0 = none). */
+    get remaining() {
+        return this._deadline
+            ? Math.max(0, (this._deadline - GLib.get_monotonic_time()) / 1e6) : 0;
+    }
+
+    toggle() {
+        this.setTelex(!this.telex);
+    }
+
+    setTelex(on) {
+        if (on === this.telex)
+            return;
+        const target = this._find(on);
+        if (!target) {
+            Main.notify('nKeyboard', on
+                ? 'Chưa có bộ gõ. Mở ứng dụng nKeyboard rồi bấm Thêm.'
+                : 'Chưa có bàn phím thường. Thêm một layout (ví dụ English) ' +
+                  'trong Settings → Keyboard → Input Sources.');
+            this._onChanged();
+        } else if (on) {
+            target.activate(true);
+        } else {
+            this._leaveTelex();
+        }
+    }
+
+    _find(telex) {
+        const sources = Object.values(this._manager.inputSources);
+        if (telex)
+            return sources.find(isTelex);
+        const layouts = sources.filter(s => s.type === 'xkb');
+        return layouts.find(s => s.id === this._layoutId) ?? layouts[0];
+    }
+
+    /** GNOME drops the composing word on switch: let the engine commit it first. */
+    _leaveTelex() {
+        this._stopCountdown();
+        Gio.DBus.session.call(
+            BUS_NAME, OBJECT_PATH, INTERFACE, 'Flush', null, null,
+            Gio.DBusCallFlags.NO_AUTO_START, FLUSH_TIMEOUT_MS, null,
+            (conn, res) => {
+                try {
+                    conn.call_finish(res);
+                } catch (e) {
+                    console.warn(`nKeyboard: Flush failed: ${e.message}`);
+                }
+                // Look the source up again: the list may have been rebuilt.
+                if (this._manager && this.telex)
+                    this._find(false)?.activate(true);
+            });
+    }
+
+    _sourceChanged() {
+        if (this.current?.type === 'xkb')
+            this._layoutId = this.current.id;
+        this._stopCountdown();
+        this._onChanged();
+    }
+
+    _restartCountdown() {
+        if (!this.telex || !this._settings.get_boolean('auto-revert')) {
+            this._stopCountdown();
+            return;
+        }
+        this._deadline = GLib.get_monotonic_time() +
+            this._settings.get_uint('revert-timeout') * 1e6;
+        this._tickId ||= GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+            if (this.remaining === 0) {
+                this._tickId = 0;
+                this._deadline = 0;
+                if (this._find(false)) // else nowhere to go: stay in Telex quietly
+                    this.setTelex(false);
+                this._onChanged();
+                return GLib.SOURCE_REMOVE;
+            }
+            this._onChanged();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopCountdown() {
+        if (this._tickId)
+            GLib.source_remove(this._tickId);
+        this._tickId = 0;
+        this._deadline = 0;
+    }
+
+    destroy() {
+        this._stopCountdown();
+        this._manager.disconnect(this._sourceId);
+        this._manager = null;
+        this._settings.disconnect(this._settingsId);
+        Gio.DBus.session.signal_unsubscribe(this._keyId);
+    }
+}
 
 const NKeyboardIndicator = GObject.registerClass(
 class NKeyboardIndicator extends PanelMenu.Button {
-    _init(extension) {
+    _init(extension, settings) {
         super._init(0.5, 'nKeyboard');
-        this._extension = extension;
-        this._state = {connected: false, vietnamese: false, autoRevert: true, timeout: 10, deadline: 0};
-        this._tickId = 0;
-        this._destroyed = false;
-
         this._icon = new St.DrawingArea({
             style_class: 'nkeyboard-icon',
             y_align: Clutter.ActorAlign.CENTER,
@@ -44,185 +173,103 @@ class NKeyboardIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         this._viSwitch = new PopupMenu.PopupSwitchMenuItem('Tiếng Việt (Telex)', false);
-        this._viSwitch.connect('toggled', (_item, on) =>
-            this._call('SetVietnamese', new GLib.Variant('(b)', [on])));
+        this._viSwitch.connect('toggled', (_item, on) => this._switcher.setTelex(on));
         this.menu.addMenuItem(this._viSwitch);
 
-        this._revertSwitch = new PopupMenu.PopupSwitchMenuItem('Tự chuyển về English', true);
+        this._revertSwitch = new PopupMenu.PopupSwitchMenuItem('Tự về bàn phím thường', true);
         this._revertSwitch.connect('toggled', (_item, on) =>
-            this._call('SetAutoRevert', new GLib.Variant('(b)', [on])));
+            settings.set_boolean('auto-revert', on));
         this.menu.addMenuItem(this._revertSwitch);
 
         this._timeoutMenu = new PopupMenu.PopupSubMenuMenuItem('');
         this._timeoutItems = TIMEOUTS.map(sec => {
             const item = new PopupMenu.PopupMenuItem(`${sec} giây`);
-            item.connect('activate', () =>
-                this._call('SetTimeout', new GLib.Variant('(u)', [sec])));
+            item.connect('activate', () => settings.set_uint('revert-timeout', sec));
             this._timeoutMenu.menu.addMenuItem(item);
             return [sec, item];
         });
         this.menu.addMenuItem(this._timeoutMenu);
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this.menu.addAction('Phím tắt…', () => this._extension.openPreferences());
+        this.menu.addAction('Phím tắt…', () => extension.openPreferences());
 
-        this._signalId = Gio.DBus.session.signal_subscribe(
-            BUS_NAME, INTERFACE, 'StateChanged', OBJECT_PATH, null,
-            Gio.DBusSignalFlags.NONE,
-            (_conn, _sender, _path, _iface, _signal, params) => this._setState(params));
-        this._watchId = Gio.bus_watch_name(
-            Gio.BusType.SESSION, BUS_NAME, Gio.BusNameWatcherFlags.NONE,
-            () => this._fetchState(),
-            () => this._setDisconnected());
-
+        this._settings = settings;
+        this._switcher = new SourceSwitcher(settings, () => this._sync());
         this._sync();
     }
 
     toggle() {
-        if (this._state.connected) {
-            this._call('Toggle');
-        } else {
-            Main.notify('nKeyboard',
-                'Bộ gõ chưa chạy. Thêm nguồn nhập "Vietnamese (nKeyboard Telex)" ' +
-                'trong Settings → Keyboard → Input Sources.');
-        }
-    }
-
-    _call(method, params = null) {
-        Gio.DBus.session.call(
-            BUS_NAME, OBJECT_PATH, INTERFACE, method, params, null,
-            Gio.DBusCallFlags.NO_AUTO_START, -1, null,
-            (conn, res) => {
-                try {
-                    conn.call_finish(res);
-                } catch (e) {
-                    console.warn(`nKeyboard: ${method} failed: ${e.message}`);
-                }
-            });
-    }
-
-    _fetchState() {
-        Gio.DBus.session.call(
-            BUS_NAME, OBJECT_PATH, INTERFACE, 'GetState', null,
-            new GLib.VariantType('(bbux)'), Gio.DBusCallFlags.NO_AUTO_START, -1, null,
-            (conn, res) => {
-                try {
-                    this._setState(conn.call_finish(res));
-                } catch {
-                    this._setDisconnected();
-                }
-            });
-    }
-
-    _setState(variant) {
-        if (this._destroyed)
-            return;
-        const [vietnamese, autoRevert, timeout, deadline] = variant.deepUnpack();
-        Object.assign(this._state, {
-            connected: true, vietnamese, autoRevert, timeout, deadline: Number(deadline),
-        });
-        this._sync();
-    }
-
-    _setDisconnected() {
-        if (this._destroyed)
-            return;
-        Object.assign(this._state, {connected: false, vietnamese: false, deadline: 0});
-        this._sync();
-    }
-
-    /** Seconds left before the engine switches back to English (0 = none). */
-    _remaining() {
-        const s = this._state;
-        if (!s.connected || !s.vietnamese || !s.deadline)
-            return 0;
-        return Math.max(0, (s.deadline - GLib.get_real_time()) / 1e6);
+        this._switcher.toggle();
     }
 
     _sync() {
-        const s = this._state;
-        const remaining = this._remaining();
+        // The switcher reports its first state from inside its constructor.
+        if (!this._switcher)
+            return;
+        const {telex, remaining, current} = this._switcher;
+        const timeout = this._settings.get_uint('revert-timeout');
 
-        if (!s.connected)
-            this._statusItem.label.text = 'Bộ gõ nKeyboard chưa chạy';
-        else if (remaining > 0)
-            this._statusItem.label.text = `Tiếng Việt · về English sau ${Math.ceil(remaining)} giây`;
+        if (remaining > 0)
+            this._statusItem.label.text =
+                `Telex · về bàn phím thường sau ${Math.ceil(remaining)} giây`;
         else
-            this._statusItem.label.text = s.vietnamese ? 'Tiếng Việt' : 'English';
+            this._statusItem.label.text = telex ? 'Telex' : current?.displayName ?? '';
 
-        this._viSwitch.setToggleState(s.vietnamese);
-        this._revertSwitch.setToggleState(s.autoRevert);
-        this._timeoutMenu.label.text = `Thời gian chờ: ${s.timeout} giây`;
-        for (const item of [this._viSwitch, this._revertSwitch, this._timeoutMenu])
-            item.setSensitive(s.connected);
+        this._viSwitch.setToggleState(telex);
+        this._revertSwitch.setToggleState(this._settings.get_boolean('auto-revert'));
+        this._timeoutMenu.label.text = `Thời gian chờ: ${timeout} giây`;
         const check = PopupMenu.Ornament.CHECK ?? PopupMenu.Ornament.DOT;
         for (const [sec, item] of this._timeoutItems)
-            item.setOrnament(sec === s.timeout ? check : PopupMenu.Ornament.NONE);
+            item.setOrnament(sec === timeout ? check : PopupMenu.Ornament.NONE);
 
         this._icon.queue_repaint();
-
-        if (remaining > 0 && !this._tickId) {
-            this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
-                const running = this._remaining() > 0;
-                if (!running)
-                    this._tickId = 0;
-                this._sync();
-                return running ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
-            });
-        }
     }
 
-    /** Badge "VI" (filled) / "EN" (outlined) with a countdown bar under it. */
+    /** Badge "VI" (filled) / layout name, e.g. "EN" (outlined) with a countdown bar under it. */
     _drawIcon(area) {
         const cr = area.get_context();
         const [w, h] = area.get_surface_size();
         const c = area.get_theme_node().get_foreground_color();
-        const s = this._state;
-        const alpha = (c.alpha / 255) * (s.connected ? 1 : 0.4);
+        const {telex, remaining, current} = this._switcher;
 
         const barH = 2, gap = 2;
         const bx = 1, by = 1, bw = w - 2, bh = h - 2 - barH - gap, r = 3;
 
-        cr.setSourceRGBA(c.red / 255, c.green / 255, c.blue / 255, alpha);
+        cr.setSourceRGBA(c.red / 255, c.green / 255, c.blue / 255, c.alpha / 255);
         cr.newSubPath();
         cr.arc(bx + bw - r, by + r, r, -Math.PI / 2, 0);
         cr.arc(bx + bw - r, by + bh - r, r, 0, Math.PI / 2);
         cr.arc(bx + r, by + bh - r, r, Math.PI / 2, Math.PI);
         cr.arc(bx + r, by + r, r, Math.PI, 1.5 * Math.PI);
         cr.closePath();
-        if (s.vietnamese) {
+        if (telex) {
             cr.fill();
         } else {
             cr.setLineWidth(1.2);
             cr.stroke();
         }
 
-        const label = s.vietnamese ? 'VI' : 'EN';
+        const label = telex ? 'VI' : (current?.shortName ?? '').slice(0, 2).toUpperCase();
         cr.selectFontFace('Sans', Cairo.FontSlant.NORMAL, Cairo.FontWeight.BOLD);
         cr.setFontSize(bh * 0.62);
         const ext = cr.textExtents(label);
         cr.moveTo(bx + (bw - ext.width) / 2 - ext.xBearing,
             by + (bh - ext.height) / 2 - ext.yBearing);
-        if (s.vietnamese)
+        if (telex)
             cr.setOperator(Cairo.Operator.CLEAR); // knock the text out of the badge
         cr.showText(label);
         cr.setOperator(Cairo.Operator.OVER);
 
-        const remaining = this._remaining();
         if (remaining > 0) {
-            cr.rectangle(bx, h - barH, bw * Math.min(1, remaining / (s.timeout || 1)), barH);
+            const timeout = this._settings.get_uint('revert-timeout');
+            cr.rectangle(bx, h - barH, bw * Math.min(1, remaining / timeout), barH);
             cr.fill();
         }
         cr.$dispose();
     }
 
     destroy() {
-        this._destroyed = true;
-        if (this._tickId)
-            GLib.source_remove(this._tickId);
-        this._tickId = 0;
-        Gio.DBus.session.signal_unsubscribe(this._signalId);
-        Gio.bus_unwatch_name(this._watchId);
+        this._switcher.destroy();
         super.destroy();
     }
 });
@@ -252,7 +299,7 @@ function moveFocusedWindowToNextMonitor() {
 export default class NKeyboardExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._indicator = new NKeyboardIndicator(this);
+        this._indicator = new NKeyboardIndicator(this, this._settings);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
         const modes = Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW;
