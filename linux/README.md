@@ -1,15 +1,20 @@
 # nKeyboard cho Linux (GNOME / Wayland)
 
-Bản Linux gồm 2 phần:
+Bản Linux gồm 3 phần:
 
 | Thành phần | Vai trò | Tương ứng trên macOS |
 |---|---|---|
-| `ibus-engine-nkeyboard` | Bộ gõ IBus chạy engine Telex OpenKey (dùng chung code `nKeyboard/TelexEngine`). Có chế độ VI/EN, tự về English sau khi ngừng gõ một khoảng thời gian | `InputSourceManager` + `TelexEngine.mm` |
-| GNOME Shell extension `nkeyboard@nkeyboard` | Icon VI/EN trên thanh trên cùng (có thanh đếm ngược), menu cài đặt, phím tắt bật/tắt tiếng Việt, phím tắt chuyển cửa sổ sang màn hình kế tiếp | `AppDelegate`, `ContentView`, `WindowMover` |
+| `ibus-engine-nkeyboard` | Bộ gõ IBus chạy engine Telex OpenKey (dùng chung code `nKeyboard/TelexEngine`). Luôn gõ Telex, không có chế độ English bên trong | `InputSourceManager` + `TelexEngine.mm` |
+| GNOME Shell extension `nkeyboard@nkeyboard` | Chuyển nguồn nhập giữa nKeyboard (Telex) và bàn phím thường bằng phím tắt, tự về bàn phím thường sau khi ngừng gõ, icon trên thanh trên cùng (có thanh đếm ngược), menu cài đặt, phím tắt chuyển cửa sổ sang màn hình kế tiếp | `AppDelegate`, `ContentView`, `WindowMover` |
+| App cài đặt `nkeyboard-settings` (GJS + libadwaita) | Cửa sổ **nKeyboard** trong menu ứng dụng: thêm bộ gõ, bật extension, tự về, thời gian chờ, phím tắt | `ContentView` |
 
 Vì sao lại dùng IBus: trên Wayland, ứng dụng ngoài không được bắt phím toàn hệ thống hay
 tự chèn ký tự như CGEvent tap trên macOS. GNOME chỉ nhận chữ từ bộ gõ qua IBus. IBus ở
 đây chỉ là đường dẫn chữ vào ứng dụng, còn phần xử lý Telex vẫn là code của nKeyboard.
+
+Muốn gõ tiếng Anh thì chuyển sang nguồn nhập bàn phím thường (ví dụ English US). Khi đó phím
+không đi qua nKeyboard nữa. Trước khi chuyển, extension gọi `Flush` qua D-Bus để engine commit
+từ đang gõ dở.
 
 Chữ đang gõ được giữ dạng *preedit* (không gạch chân) và được commit khi gặp dấu cách,
 dấu câu hoặc Enter. Cách này chạy ổn trên mọi ứng dụng GTK, Qt, Electron và terminal.
@@ -31,24 +36,24 @@ sudo apt install ./nkeyboard_amd64.deb
 Sau khi cài:
 
 1. **Đăng xuất rồi đăng nhập lại** (để IBus và GNOME Shell nhận engine và extension mới).
-2. Vào Settings → Keyboard → Input Sources → **+** → Vietnamese → **Vietnamese (nKeyboard Telex)**.
-   Nên chỉ để lại nguồn nhập này (engine đã tự có chế độ English).
-3. (Tuỳ chọn) Bật extension:
-   ```bash
-   gnome-extensions enable nkeyboard@nkeyboard
-   ```
+2. Mở **nKeyboard** trong menu ứng dụng, bấm **Thêm**.
+   (Hoặc Settings → Keyboard → Input Sources → **+** → Vietnamese → **Vietnamese (nKeyboard Telex)**,
+   và giữ ít nhất một layout thường như English (US).)
+3. Bật **Tiện ích GNOME** trong cửa sổ đó, hoặc chạy
+   `gnome-extensions enable nkeyboard@nkeyboard`.
+4. Nhấn `Ctrl+Alt+V` hoặc `Super+Space` để chuyển giữa Telex và bàn phím thường.
 
 ### Phím tắt mặc định
 
 | Phím | Chức năng |
 |---|---|
-| `Ctrl+Alt+V` | Bật/tắt tiếng Việt (Telex) |
+| `Ctrl+Alt+V` | Chuyển giữa Telex và bàn phím thường |
 | `Ctrl+Alt+M` | Chuyển cửa sổ đang chọn sang màn hình kế tiếp (rồi phóng to) |
 
-Đổi phím tắt: bấm icon VI/EN → **Phím tắt…**, hoặc chạy `gnome-extensions prefs nkeyboard@nkeyboard`.
+Đổi phím tắt: mở app nKeyboard, bấm icon trên thanh trên cùng → **Phím tắt…**, hoặc chạy `gnome-extensions prefs nkeyboard@nkeyboard`.
 
-Thời gian chờ và bật/tắt tự về English chỉnh trong menu của icon, được lưu ở
-`~/.config/nkeyboard/engine.ini`.
+Thời gian chờ và bật/tắt tự về bàn phím thường chỉnh trong app nKeyboard hoặc menu của icon (lưu
+trong GSettings của extension). Đếm ngược bắt đầu từ phím gõ cuối cùng.
 
 ## Phát hành bản mới
 
@@ -82,9 +87,8 @@ sudo cmake --install build-linux   # hoặc: (cd build-linux && cpack -G DEB)
 ## Gỡ lỗi
 
 ```bash
-# Trạng thái engine
-gdbus call --session -d io.github.nkeyboard.Engine -o /io/github/nkeyboard/Engine \
-  -m io.github.nkeyboard.Engine.GetState
+# Xem tín hiệu KeyTyped mỗi khi gõ Telex
+gdbus monitor --session -d io.github.nkeyboard.Engine
 # Log extension
 journalctl --user -f /usr/bin/gnome-shell | grep -i nkeyboard
 # Khởi động lại IBus
@@ -93,7 +97,7 @@ ibus restart
 
 ## Giới hạn
 
-- Chỉ hỗ trợ GNOME (45 đến 49). Engine IBus vẫn chạy trên KDE/X11, nhưng icon và phím tắt cần extension GNOME.
+- Chỉ hỗ trợ GNOME (45 đến 49). Engine IBus vẫn chạy trên KDE/X11, nhưng phím tắt, tự về và icon cần extension GNOME.
 - Ubuntu 22.04 (GNOME 42) không cài được.
-- Không có extension vẫn gõ và bật/tắt tiếng Việt được (`Ctrl+Alt+V` có sẵn trong engine, hoặc menu
-  bàn phím của GNOME). Đổi phím tắt, đếm ngược và chuyển cửa sổ thì cần extension.
+- Không bật extension vẫn gõ được và chuyển bằng `Super+Space`, nhưng không có `Ctrl+Alt+V`,
+  tự về bàn phím thường, đếm ngược và chuyển cửa sổ.

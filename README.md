@@ -42,21 +42,17 @@ sudo apt install ./nkeyboard_amd64.deb
 ### Sau khi cài (bắt buộc)
 
 1. **Đăng xuất rồi đăng nhập lại.**
-2. Mở **Settings → Keyboard → Input Sources → +** → chọn **Vietnamese** →
-   **Vietnamese (nKeyboard Telex)**. Nên xoá các nguồn nhập khác, vì nKeyboard đã có sẵn chế độ English.
-3. (Tuỳ chọn) Bật extension để có đếm ngược, menu cài đặt, đổi phím tắt và phím chuyển cửa sổ:
-   ```bash
-   gnome-extensions enable nkeyboard@nkeyboard
-   ```
+2. Mở **nKeyboard** trong menu ứng dụng, bấm **Thêm**.
+3. Cũng trong cửa sổ đó, bật **Tiện ích GNOME** để có phím tắt, tự về bàn phím thường và icon.
 
-Chọn xong nguồn nhập là gõ được tiếng Việt ngay, **VI / EN** hiện ở thanh trên cùng. Ngừng gõ 10
-giây thì bộ gõ về EN; nhấn `Ctrl+Alt+V` để bật lại VI.
+Nhấn `Ctrl+Alt+V` (hoặc `Super+Space`) để chuyển giữa Telex và bàn phím thường. Icon ở thanh trên
+cùng cho biết đang dùng cái nào. Ngừng gõ 10 giây thì tự về bàn phím thường.
 
 > Ubuntu 22.04 (GNOME 42) chưa được hỗ trợ. Xem phiên bản bằng `gnome-shell --version`.
 
 | Phím tắt mặc định | Chức năng |
 |---|---|
-| `Ctrl+Alt+V` | Bật/tắt tiếng Việt |
+| `Ctrl+Alt+V` | Chuyển giữa Telex và bàn phím thường |
 | `Ctrl+Alt+M` | Chuyển cửa sổ sang màn hình kế tiếp |
 
 ### Cập nhật / gỡ cài đặt
