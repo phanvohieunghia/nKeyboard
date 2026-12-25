@@ -201,7 +201,7 @@ int main(int argc, char** argv) {
             ibus_component_new("org.freedesktop.IBus.nKeyboard", "nKeyboard", NKEYBOARD_VERSION,
                                "GPL-3.0", "nKeyboard", "", "", "nkeyboard");
         ibus_component_add_engine(
-            component, ibus_engine_desc_new("nkeyboard", "Vietnamese (nKeyboard Telex)",
+            component, ibus_engine_desc_new("nkeyboard", "Telex",
                                             "Telex (OpenKey engine)", "vi", "GPL-3.0",
                                             "nKeyboard", "input-keyboard", "us"));
         ibus_bus_register_component(bus, component);

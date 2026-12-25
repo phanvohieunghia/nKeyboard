@@ -37,7 +37,7 @@ Sau khi cài:
 
 1. **Đăng xuất rồi đăng nhập lại** (để IBus và GNOME Shell nhận engine và extension mới).
 2. Mở **nKeyboard** trong menu ứng dụng, bấm **Thêm**.
-   (Hoặc Settings → Keyboard → Input Sources → **+** → Vietnamese → **Vietnamese (nKeyboard Telex)**,
+   (Hoặc Settings → Keyboard → Input Sources → **+** → Vietnamese → **Vietnamese (Telex)**,
    và giữ ít nhất một layout thường như English (US).)
 3. Bật **Tiện ích GNOME** trong cửa sổ đó, hoặc chạy
    `gnome-extensions enable nkeyboard@nkeyboard`.

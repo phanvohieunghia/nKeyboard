@@ -16,7 +16,7 @@
       <author>nKeyboard</author>
       <icon>input-keyboard</icon>
       <layout>us</layout>
-      <longname>Vietnamese (nKeyboard Telex)</longname>
+      <longname>Telex</longname>
       <description>Telex (OpenKey engine)</description>
       <rank>99</rank>
       <symbol>VI</symbol>

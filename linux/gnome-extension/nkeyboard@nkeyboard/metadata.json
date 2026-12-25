@@ -4,5 +4,5 @@
   "description": "Panel indicator and hotkeys for the nKeyboard Vietnamese input method: switch between Telex and the normal layout, auto-revert, move window to next monitor.",
   "shell-version": ["45", "46", "47", "48", "49"],
   "settings-schema": "org.gnome.shell.extensions.nkeyboard",
-  "version-name": "1.1.0"
+  "version-name": "1.1.1"
 }
