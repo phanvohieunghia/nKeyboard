@@ -1,0 +1,2 @@
+#!/bin/sh
+exec gjs -m "$(dirname "$(readlink -f "$0")")/../share/nkeyboard/settings.js" "$@"

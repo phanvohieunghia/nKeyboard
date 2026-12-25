@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(nkeyboard VERSION 1.0.1 LANGUAGES CXX)
+project(nkeyboard VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,6 +61,14 @@ install(DIRECTORY ${EXT_DIR}/
 install(FILES ${EXT_SCHEMAS}
         DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/${EXT_UUID}/schemas)
 
+# Settings app (GJS + libadwaita), listed in the application menu
+set(SETTINGS_ID io.github.nkeyboard.Settings)
+install(FILES settings/settings.js DESTINATION ${CMAKE_INSTALL_DATADIR}/nkeyboard)
+install(PROGRAMS settings/nkeyboard-settings DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES settings/${SETTINGS_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES settings/${SETTINGS_ID}.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+
 # Debian package: `cpack -G DEB`
 set(CPACK_PACKAGE_NAME nkeyboard)
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
@@ -70,7 +78,7 @@ set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "nKeyboard")
 set(CPACK_DEBIAN_PACKAGE_SECTION utils)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "ibus, gnome-shell (>= 45)")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "ibus, gnome-shell (>= 45), gjs, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.4)")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA ${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst)
 include(CPack)

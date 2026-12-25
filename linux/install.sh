@@ -36,6 +36,6 @@ cat <<'EOF'
 
 Đã cài xong. Các bước tiếp theo:
   1. Đăng xuất rồi đăng nhập lại.
-  2. Settings → Keyboard → Input Sources → + → Vietnamese → "Vietnamese (nKeyboard Telex)".
-  3. gnome-extensions enable nkeyboard@nkeyboard
+  2. Mở "nKeyboard" trong menu ứng dụng, bấm Thêm và bật Tiện ích GNOME.
+  3. Nhấn Ctrl+Alt+V để chuyển giữa Telex và bàn phím thường.
 EOF

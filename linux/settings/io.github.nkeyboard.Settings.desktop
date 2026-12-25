@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nKeyboard
+Comment=Vietnamese Telex input method settings
+Comment[vi]=Cài đặt bộ gõ tiếng Việt nKeyboard
+Exec=nkeyboard-settings
+Icon=io.github.nkeyboard.Settings
+Terminal=false
+StartupNotify=true
+Categories=Settings;Utility;GTK;
+Keywords=vietnamese;telex;keyboard;input;tiếng việt;bộ gõ;bàn phím;
