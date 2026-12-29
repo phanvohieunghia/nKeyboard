@@ -1,7 +1,7 @@
 # nKeyboard
 
 [![Release](https://img.shields.io/github/v/release/phanvohieunghia/nKeyboard)](https://github.com/phanvohieunghia/nKeyboard/releases/latest)
-[![Linux release](https://github.com/phanvohieunghia/nKeyboard/actions/workflows/linux-release.yml/badge.svg)](https://github.com/phanvohieunghia/nKeyboard/actions/workflows/linux-release.yml)
+[![Release build](https://github.com/phanvohieunghia/nKeyboard/actions/workflows/linux-release.yml/badge.svg)](https://github.com/phanvohieunghia/nKeyboard/actions/workflows/linux-release.yml)
 
 Bộ gõ tiếng Việt (Telex) **tự chuyển về English** khi bạn ngừng gõ một lúc, khỏi phải
 nhớ tắt tiếng Việt trước khi gõ lệnh, code hay mật khẩu.
@@ -17,7 +17,7 @@ nhớ tắt tiếng Việt trước khi gõ lệnh, code hay mật khẩu.
 |---|---|
 | **Linux** (Ubuntu 24.04+, Debian 13+, GNOME 45–49), Intel/AMD | [nkeyboard_amd64.deb](https://github.com/phanvohieunghia/nKeyboard/releases/latest/download/nkeyboard_amd64.deb) |
 | **Linux** (như trên), ARM | [nkeyboard_arm64.deb](https://github.com/phanvohieunghia/nKeyboard/releases/latest/download/nkeyboard_arm64.deb) |
-| **macOS** | Chưa có bản dựng sẵn, xem [Build cho macOS](#build-cho-macos) |
+| **macOS** 26.5+, Apple Silicon và Intel | [nKeyboard-macos.zip](https://github.com/phanvohieunghia/nKeyboard/releases/latest/download/nKeyboard-macos.zip) |
 
 Tất cả phiên bản: [trang Releases](https://github.com/phanvohieunghia/nKeyboard/releases).
 
@@ -65,7 +65,23 @@ sudo apt remove nkeyboard
 
 Chi tiết kỹ thuật, build từ source và gỡ lỗi: [linux/README.md](linux/README.md).
 
-## 🍎 Build cho macOS
+## 🍎 Cài trên macOS
+
+1. Tải [nKeyboard-macos.zip](https://github.com/phanvohieunghia/nKeyboard/releases/latest/download/nKeyboard-macos.zip),
+   giải nén rồi kéo **nKeyboard** vào thư mục **Applications**.
+2. Mở app. macOS sẽ chặn vì app chưa được Apple xác thực (notarize), bấm **Done**.
+3. Vào **System Settings → Privacy & Security**, kéo xuống phần Security, bấm **Open Anyway**
+   cạnh nKeyboard rồi xác nhận. Chỉ cần làm một lần cho mỗi bản tải về.
+4. Khi được hỏi quyền **Accessibility**, bật nKeyboard trong
+   **System Settings → Privacy & Security → Accessibility**. App cần quyền này để đọc phím và
+   di chuyển cửa sổ.
+
+App chạy trên menu bar, không có icon ở Dock.
+
+**Khi cập nhật:** thoát app, chép đè bản mới rồi làm lại bước 2–3. Nếu app không nhận phím, xóa
+nKeyboard khỏi danh sách Accessibility rồi thêm lại.
+
+## Build cho macOS
 
 Yêu cầu: macOS và Xcode.
 
@@ -74,9 +90,8 @@ git clone https://github.com/phanvohieunghia/nKeyboard.git
 open nKeyboard/nKeyboard.xcodeproj
 ```
 
-Bấm **⌘R** trong Xcode. Lần chạy đầu, macOS sẽ hỏi quyền **Accessibility**
-(System Settings → Privacy & Security → Accessibility → bật nKeyboard), vì app cần quyền
-này để đọc phím và di chuyển cửa sổ. Sau đó app chạy trên menu bar, không có icon ở Dock.
+Bấm **⌘R** trong Xcode rồi cấp quyền **Accessibility** như trên. Để đóng gói file `.zip` như
+trên trang Releases, chạy `macos/build.sh` (kết quả ở `macos/dist/`).
 
 ## Giấy phép
 
