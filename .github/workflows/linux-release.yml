@@ -1,6 +1,6 @@
-# Build the Linux .deb packages and attach them to the GitHub Release of a tag.
+# Build the Linux .deb packages and the macOS app, and attach them to the GitHub Release of a tag.
 # Release a new version:  git tag v1.0.1 && git push origin v1.0.1
-name: Linux release
+name: Release
 
 on:
   push:
@@ -42,8 +42,22 @@ jobs:
           name: deb-${{ matrix.arch }}
           path: nkeyboard_${{ matrix.arch }}.deb
 
+  build-macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          macos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: macos/dist/nKeyboard-macos.zip
+
+  # Needs both platforms: a release missing one would break its releases/latest link.
   release:
-    needs: build
+    needs: [build, build-macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
@@ -57,4 +71,4 @@ jobs:
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
-          gh release upload "$TAG" nkeyboard_*.deb -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" nkeyboard_*.deb nKeyboard-macos.zip -R "$GITHUB_REPOSITORY" --clobber
