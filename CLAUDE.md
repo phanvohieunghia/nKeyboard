@@ -27,9 +27,30 @@ nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboar
 - A secondary hotkey to move the frontmost window to the next screen using `AXUIElement` APIs
 - Persisting `hotkey` and `moveWindowHotkey` as JSON in `UserDefaults`
 
-**`AppDelegate`** observes `manager.$isVietnamese`, `manager.$isReverting`, and `manager.$revertProgress` via Combine to update the status bar icon (filled = Vietnamese active, animated circle = revert countdown).
+**`AppDelegate`** observes `manager.$isVietnamese`, `manager.$isReverting`, and `manager.$revertProgress` via Combine to update the status bar icon (`MenuBarIcon`: solid "VI" key = Vietnamese active, outlined "EN" key = English; animated circle = revert countdown).
 
-**`ContentView`** is the popover UI: accessibility status, enable toggle, timeout picker, two `HotkeyRecorderView` instances (swap hotkey and move-window hotkey).
+**`ContentView`** is the popover UI: status, Telex and auto-revert switches, gear button for settings, rows that open the main window on its ports and monitor pages.
+
+**`MainWindowController` / `MainView`**: the app's only window. A sidebar lists the pages (`AppPage`): Overview (`OverviewView`, one card per group), the six monitor groups, Listening Ports and Settings. Everything that opens a page goes through `MainWindowController.show(_:)`. The views are dropped when the window closes.
+
+**`AppFeatures`**: which features are on (`UserDefaults` key `disabledFeatures`). Turning one off hides its pages, menu entries and settings, and stops its work: ask `isOn(_:)` before doing anything for a feature. Auto-revert has its own switch, `InputSourceManager.isEnabled`; it only controls the countdown, never the event tap, which Telex and the shortcuts need.
+
+**`SettingsView`**: settings page with the feature switches, the timeout picker, two `HotkeyRecorderView` instances (Telex toggle and move-window hotkey), the pause between alerts and the permissions (Accessibility, notifications).
+
+**`PortListView` / `PortScanner`**: page of the main window (also opened from the popover or the status item's right-click menu) listing the user's listening TCP ports (via `lsof`, macOS services hidden, rescanned each time the window becomes key). Shown as a flat list or, via `PortTree`, grouped by the folder each process runs in. Click a row to open it in Chrome; the kill button sends SIGTERM after an inline confirmation, then offers SIGKILL if the process ignores it.
+
+**System monitor** (six groups: CPU, GPU, RAM, disk, sensors, network):
+- `MonitorModel`: `MetricGroup`, `MetricKey` (every measured number, with its name and unit), `MetricReading` (a missing key means "couldn't be read", never a made-up value) and `MonitorSettings` (JSON in `UserDefaults`, key `monitorSettings`). To add a value, add a `MetricKey`, fill it in the sampler and list it in the group's `detailKeys` / `popoverKeys` / `overviewKeys` / `menuBarKeys` / `charts`.
+- `SystemSampler`: actor that reads the counters off the main thread. GPU comes from `IOAccelerator` in the I/O registry. macOS cuts the network counters to 32 bits for third-party apps, so wrap-around is handled and system totals can't be shown.
+- `SensorReader`: undocumented interfaces, varies by chip. SMC keys (`Tp`/`Te` CPU cores, `Tg` GPU, `F0Ac` fan, `PSTR` power) and private IOHID functions looked up with `dlsym` (chip, SSD, battery). Checked on an M4 Pro only.
+- `SystemMonitor`: loop that samples only the enabled groups, each at its own interval; publishes readings and the last 150 samples.
+- `AlertEngine`: pure logic (time is passed in) for "at or above the limit" and "jumped above the recent average" alerts; the rules are in its doc comment. `AlertNotifier` sends them with `UserNotifications`.
+- `MonitorStatusItems`: one `NSStatusItem` per group shown, drawn by `MonitorMenuBarImage` in the group's `MenuBarStyle` (value, icon and value, chart, pie; `MetricGroup.menuBarStyle` picks the default and drops a style that doesn't fit the value). Widths are fixed per style and unit. Redrawn only when the drawing, rounded to half points, changes, because each redraw costs about 13 ms of CPU. The tooltip and accessibility label name the group, since most styles have no icon. A click opens `MonitorPopoverView` (history, a few values, and for CPU and RAM the top processes), created on open and dropped on close.
+- `TopProcesses`: runs `ps` (CPU) or `top` (memory) while a popover is open; an app can't measure other users' processes itself.
+- `AppMemory` / `AppMemoryView`: memory by app on the RAM page. Adds up `top`'s processes per app, using the private `responsibility_get_pid_responsible_for_pid` (looked up with `dlsym`) to find which app a helper or command belongs to. Runs only while the page is open.
+- `FolderScanner` / `FolderListView`: what fills the disk, on the disk page: by app or as folders that open up to three levels. `AppDataMatcher` matches data folders to apps by name and bundle identifier (a guess, with a short list of exceptions). Runs `du` on each folder, four at a time, only when the user clicks Scan. Skips cloud folders, whose contents could get downloaded.
+- `AppUninstaller` / `UninstallView`: uninstall button of each app on the disk page. Lists the scanned folders plus the small files `AppDataMatcher.smallFiles` finds, quits the app, stops its launch agents and moves what is ticked to the Trash (never deletes). Files under `/System` can't be removed.
+- `MonitorDetailView`: a group's page in the main window: value, `MetricChart` histories (Swift Charts), `PartsChart` ring for values that add up to a whole (`partKeys`, RAM and disk), details and `GroupOptionsView` (menu bar value and style, interval, alert limits).
 
 **`HotkeyRecorderView`** captures a key+modifiers combination using `NSEvent.addLocalMonitorForEvents`. Records a `RecordedHotkey` (keyCode + CGEventFlags modifiers).
 

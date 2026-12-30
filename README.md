@@ -10,6 +10,9 @@ nhớ tắt tiếng Việt trước khi gõ lệnh, code hay mật khẩu.
 - ⏱️ Tự về English sau 5–60 giây không gõ, có đếm ngược trên thanh trạng thái
 - 🔁 Phím tắt bật/tắt tiếng Việt
 - 🖥️ Phím tắt chuyển cửa sổ đang mở sang màn hình kế tiếp
+- 🔌 Xem các port đang mở, bấm để mở trong Chrome hoặc tắt tiến trình giữ port (chỉ macOS)
+- 📊 Theo dõi CPU, GPU, RAM, ổ đĩa, nhiệt độ, quạt và mạng ngay trên thanh menu, có biểu đồ và
+  thông báo khi một chỉ số tăng vọt hoặc gần đầy (chỉ macOS)
 
 ## ⬇️ Tải về
 
@@ -77,6 +80,13 @@ Chi tiết kỹ thuật, build từ source và gỡ lỗi: [linux/README.md](lin
    di chuyển cửa sổ.
 
 App chạy trên menu bar, không có icon ở Dock.
+
+**Theo dõi hệ thống:** mặc định thanh menu hiện CPU (biểu đồ), RAM (số) và mạng (biểu đồ: gửi vẽ
+lên, nhận vẽ xuống). Rê chuột vào để xem tên và giá trị. Bấm vào một chỉ số để xem nhanh
+biểu đồ và các tiến trình dùng nhiều nhất. Bấm **Details** để mở trang của nhóm đó: chọn có
+hiện trên thanh menu hay không, kiểu hiển thị (số, icon và số, biểu đồ, hình quạt), chu kỳ cập nhật và ngưỡng cảnh báo. macOS hỏi
+quyền thông báo khi có cảnh báo đầu tiên. Nhiệt độ và quạt tùy đời máy: chỉ số nào không đọc được sẽ
+ghi "Not available".
 
 **Khi cập nhật:** thoát app, chép đè bản mới rồi làm lại bước 2–3. Nếu app không nhận phím, xóa
 nKeyboard khỏi danh sách Accessibility rồi thêm lại.
