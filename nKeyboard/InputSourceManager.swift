@@ -108,7 +108,16 @@ struct RecordedHotkey: Codable, Equatable {
 }
 
 class InputSourceManager: ObservableObject {
-    @Published var isEnabled: Bool = false
+    /// Auto-revert to English.
+    @Published var isEnabled: Bool = false {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            UserDefaults.standard.set(isEnabled, forKey: "autoRevert")
+            if !isEnabled { statusText = isTelexEnabled ? "Telex on" : "Idle" }
+            // Starts or cancels the countdown. Telex and the shortcuts keep working.
+            handleInputSourceChange()
+        }
+    }
     @Published var hasAccessibility: Bool = false
     @Published var isVietnamese: Bool = false
     @Published var isReverting: Bool = false
@@ -130,6 +139,8 @@ class InputSourceManager: ObservableObject {
         didSet { UserDefaults.standard.set(isTelexEnabled, forKey: "telexEnabled") }
     }
     let windowMover = WindowMover()
+    private let features: AppFeatures
+    private var featuresObserver: AnyCancellable?
 
     private var accessibilityTimer: Timer?
     private var revertTimer: Timer?
@@ -142,7 +153,9 @@ class InputSourceManager: ObservableObject {
     private var viKeyboard = "com.apple.inputmethod.VietnameseIM.VietnameseSimpleTelex"
     private var enKeyboard = "com.apple.keylayout.ABC"
 
-    init() {
+    init(features: AppFeatures = AppFeatures()) {
+        self.features = features
+        isEnabled = UserDefaults.standard.bool(forKey: "autoRevert")
         if let data = UserDefaults.standard.data(forKey: "telexHotkey"),
             let saved = try? JSONDecoder().decode(RecordedHotkey.self, from: data)
         {
@@ -164,6 +177,10 @@ class InputSourceManager: ObservableObject {
         }
         isVietnamese = (getCurrentInputSourceID() == viKeyboard)
         startListening()
+        featuresObserver = features.$disabled.sink { [weak self] disabled in
+            guard let self, disabled.contains(.telex), isTelexEnabled else { return }
+            toggleTelex()
+        }
     }
 
     private func checkAccessibility() {
@@ -179,16 +196,12 @@ class InputSourceManager: ObservableObject {
         )
     }
 
-    func setEnabled(_ on: Bool) {
-        on ? startListening() : stopListening()
-    }
-
     private func startListening() {
         if let obs = inputSourceObserver {
             DistributedNotificationCenter.default().removeObserver(obs)
             inputSourceObserver = nil
         }
-        statusText = "Listening..."
+        statusText = isEnabled ? "Listening..." : "Idle"
         inputSourceObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
             object: nil,
@@ -215,22 +228,6 @@ class InputSourceManager: ObservableObject {
         progressTimer = nil
         revertStartTime = nil
         revertProgress = 1.0
-    }
-
-    private func stopListening() {
-        statusText = "Idle"
-        revertTimer?.invalidate()
-        revertTimer = nil
-        isReverting = false
-        stopProgressTimer()
-        if let obs = inputSourceObserver {
-            DistributedNotificationCenter.default().removeObserver(obs)
-            inputSourceObserver = nil
-        }
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            eventTap = nil
-        }
     }
 
     private func startKeyEventTap() {
@@ -293,7 +290,7 @@ class InputSourceManager: ObservableObject {
             .maskCommand, .maskShift, .maskAlternate, .maskControl,
         ])
 
-        if let hk = telexHotkey,
+        if features.isOn(.telex), let hk = telexHotkey,
             keyCode == hk.keyCode,
             pressedFlags == CGEventFlags(rawValue: hk.modifiers)
         {
@@ -303,7 +300,7 @@ class InputSourceManager: ObservableObject {
             return true
         }
 
-        if windowMover.matches(keyCode: keyCode, flags: flags) {
+        if features.isOn(.moveWindow), windowMover.matches(keyCode: keyCode, flags: flags) {
             DispatchQueue.main.async {
                 if let status = self.windowMover.moveToNextScreen() {
                     self.statusText = status

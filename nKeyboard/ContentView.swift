@@ -8,100 +8,98 @@
 
 import SwiftUI
 
+/// Popover opened from the menu bar: status and everyday switches. The rest is in `SettingsView`.
 struct ContentView: View {
     @ObservedObject var manager: InputSourceManager
-    @ObservedObject var windowMover: WindowMover
+    @ObservedObject var features: AppFeatures
+    let openSettings: () -> Void
+    let openPorts: () -> Void
+    let openMonitor: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Circle()
-                    .fill(manager.hasAccessibility ? Color.green : Color.red)
-                    .frame(width: 8, height: 8)
-                Text(manager.hasAccessibility ? "Accessibility granted" : "Accessibility required")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if !manager.hasAccessibility {
-                    Button("Open Settings") { manager.openAccessibilitySettings() }
-                        .buttonStyle(.link)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("nKeyboard").font(.headline)
+                    Text(manager.statusText)
                         .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-            }
-
-            Divider()
-            HStack {
-                Text("Auto-revert to EN")
                 Spacer()
-                Toggle("", isOn: $manager.isEnabled)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .onChange(of: manager.isEnabled) { _, newValue in
-                        manager.setEnabled(newValue)
-                    }
-            }
-
-            HStack {
-                Text("Revert delay")
-                    .foregroundStyle(.primary)
-                Spacer()
-                Picker("", selection: $manager.timeout) {
-                    ForEach([1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0], id: \.self) {
-                        value in
-                        Text(formatTimeout(value)).tag(value)
-                    }
+                Button(action: openSettings) {
+                    Image(systemName: "gearshape").font(.system(size: 14))
                 }
-
+                .buttonStyle(.borderless)
+                .help("Settings")
+                .accessibilityLabel("Settings")
             }
-            HStack {
-                Text("Built-in Telex")
-                Spacer()
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { manager.isTelexEnabled },
-                        set: { _ in manager.toggleTelex() }
+
+            if !manager.hasAccessibility {
+                Button {
+                    manager.openAccessibilitySettings()
+                } label: {
+                    Label(
+                        "Allow Accessibility access", systemImage: "exclamationmark.triangle.fill"
                     )
-                )
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Telex toggle hotkey")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                HotkeyRecorderView(hotkey: $manager.telexHotkey)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.orange)
             }
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Move window to next screen")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                HotkeyRecorderView(hotkey: $windowMover.hotkey)
+            if features.isOn(.telex) {
+                switchRow(
+                    "Vietnamese Telex", detail: manager.telexHotkey?.displayString,
+                    isOn: Binding(
+                        get: { manager.isTelexEnabled }, set: { _ in manager.toggleTelex() }))
             }
+            switchRow(
+                "Auto-revert to EN", detail: formatTimeout(manager.timeout),
+                isOn: $manager.isEnabled)
 
-            Divider()
-
-            Text(manager.statusText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
+            if features.isOn(.ports) || features.isOn(.monitor) { Divider() }
+            if features.isOn(.ports) { windowRow("Listening ports", action: openPorts) }
+            if features.isOn(.monitor) { windowRow("System monitor", action: openMonitor) }
         }
         .padding(14)
         .frame(width: 240)
     }
-}
 
-private func formatTimeout(_ seconds: Double) -> String {
-    if seconds < 60 {
-        return "\(Int(seconds))s"
+    private func windowRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
-    let minutes = seconds / 60
-    return minutes == minutes.rounded() ? "\(Int(minutes))m" : String(format: "%.1fm", minutes)
+
+    private func switchRow(_ title: String, detail: String?, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Spacer()
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+    }
 }
 
 #Preview {
-    ContentView(manager: InputSourceManager(), windowMover: WindowMover())
+    ContentView(
+        manager: InputSourceManager(), features: AppFeatures(), openSettings: {}, openPorts: {},
+        openMonitor: {})
 }

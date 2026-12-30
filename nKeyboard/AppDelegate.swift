@@ -12,18 +12,18 @@ import SwiftUI
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
-    private var manager = InputSourceManager()
+    private let features = AppFeatures()
+    private lazy var manager = InputSourceManager(features: features)
+    private let monitor = SystemMonitor()
+    private let notifier = AlertNotifier()
+    private lazy var window = MainWindowController(
+        features: features, manager: manager, monitor: monitor, notifier: notifier)
+    private var monitorItems: MonitorStatusItems?
     private var cancellables = Set<AnyCancellable>()
 
-    /// Filled symbol = Vietnamese typing active (system IM or built-in Telex).
-    private func symbolName(vietnamese: Bool, telex: Bool) -> String {
-        vietnamese || telex
-            ? "button.angledbottom.horizontal.right.fill"
-            : "button.angledbottom.horizontal.right"
-    }
-
-    private var normalSymbolName: String {
-        symbolName(vietnamese: manager.isVietnamese, telex: manager.isTelexEnabled)
+    /// "VI" key = Vietnamese typing active (system IM or built-in Telex).
+    private func icon(vietnamese: Bool, telex: Bool) -> NSImage {
+        vietnamese || telex ? MenuBarIcon.vietnamese : MenuBarIcon.english
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -31,9 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = NSImage(
-                systemSymbolName: "button.angledbottom.horizontal.right",
-                accessibilityDescription: "nKeyboard")
+            button.image = MenuBarIcon.english
             button.action = #selector(handleClick(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.target = self
@@ -43,10 +41,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isVi in
                 guard let self, !self.manager.isReverting else { return }
-                statusItem.button?.image = NSImage(
-                    systemSymbolName: self.symbolName(
-                        vietnamese: isVi, telex: self.manager.isTelexEnabled),
-                    accessibilityDescription: "nKeyboard")
+                statusItem.button?.image = self.icon(
+                    vietnamese: isVi, telex: self.manager.isTelexEnabled)
             }
             .store(in: &cancellables)
 
@@ -54,10 +50,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] telexOn in
                 guard let self, !self.manager.isReverting else { return }
-                statusItem.button?.image = NSImage(
-                    systemSymbolName: self.symbolName(
-                        vietnamese: self.manager.isVietnamese, telex: telexOn),
-                    accessibilityDescription: "nKeyboard")
+                statusItem.button?.image = self.icon(
+                    vietnamese: self.manager.isVietnamese, telex: telexOn)
             }
             .store(in: &cancellables)
 
@@ -66,9 +60,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] reverting in
                 guard let self else { return }
                 if !reverting {
-                    self.statusItem.button?.image = NSImage(
-                        systemSymbolName: self.normalSymbolName,
-                        accessibilityDescription: "nKeyboard")
+                    self.statusItem.button?.image = self.icon(
+                        vietnamese: self.manager.isVietnamese, telex: self.manager.isTelexEnabled)
                 }
             }
             .store(in: &cancellables)
@@ -85,11 +78,54 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         popover = NSPopover()
-        popover.contentSize = NSSize(width: 240, height: 300)
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(
-            rootView: ContentView(manager: manager, windowMover: manager.windowMover)
-        )
+        let content = NSHostingController(
+            rootView: ContentView(
+                manager: manager, features: features,
+                openSettings: { [weak self] in self?.showSettings() },
+                openPorts: { [weak self] in self?.showPorts() },
+                openMonitor: { [weak self] in self?.showMonitor() }))
+        // Let the popover follow the content's height.
+        content.sizingOptions = .preferredContentSize
+        popover.contentViewController = content
+
+        startMonitor()
+    }
+
+    private func startMonitor() {
+        monitorItems = MonitorStatusItems(
+            monitor: monitor,
+            openGroup: { [weak self] in self?.window.show(.monitor($0)) })
+        monitor.onAlert = { [weak self] in
+            guard let self, features.isOn(.alerts) else { return }
+            notifier.send($0, reading: $1)
+        }
+        notifier.onOpen = { [weak self] in self?.window.show(.monitor($0)) }
+        monitor.isActive = features.isOn(.monitor)
+        monitor.start()
+        features.$disabled
+            // `@Published` fires before the change: wait for the next run loop pass.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                monitor.isActive = features.isOn(.monitor)
+            }
+            .store(in: &cancellables)
+    }
+
+    @objc private func showSettings() {
+        popover.performClose(nil)
+        window.show(.settings)
+    }
+
+    @objc private func showPorts() {
+        popover.performClose(nil)
+        window.show(.ports)
+    }
+
+    @objc private func showMonitor() {
+        popover.performClose(nil)
+        window.show(.overview)
     }
 
     @objc private func handleClick(_ sender: NSStatusBarButton) {
@@ -117,6 +153,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showContextMenu() {
         let menu = NSMenu()
+        let portsItem = NSMenuItem(
+            title: "Listening Ports…", action: #selector(showPorts), keyEquivalent: "")
+        portsItem.target = self
+        if features.isOn(.ports) { menu.addItem(portsItem) }
+        let monitorItem = NSMenuItem(
+            title: "System Monitor…", action: #selector(showMonitor), keyEquivalent: "")
+        monitorItem.target = self
+        if features.isOn(.monitor) { menu.addItem(monitorItem) }
+        let settingsItem = NSMenuItem(
+            title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+        menu.addItem(.separator())
         menu.addItem(
             NSMenuItem(
                 title: "Quit nKeyboard", action: #selector(NSApplication.terminate(_:)),
