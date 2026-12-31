@@ -45,6 +45,21 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.orange)
+            } else if manager.isKeyAccessBlocked {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(
+                        "macOS is blocking the keys", systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
+                    Text(
+                        "Telex and shortcuts can't work: the Input Monitoring permission belongs to another copy of nKeyboard."
+                    )
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Button("Reset and Reopen") { manager.repairKeyAccess() }
+                        .controlSize(.small)
+                }
+                .font(.caption)
             }
 
             Divider()

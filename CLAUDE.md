@@ -65,6 +65,8 @@ nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboar
 
 The app requires **Accessibility** permission (`AXIsProcessTrusted`) for the CGEvent tap and window-move feature. It prompts on first launch via `AXIsProcessTrustedWithOptions`.
 
+**Input Monitoring** isn't asked for, but a stale entry from a copy with another signature (local build vs. GitHub zip) makes macOS strip key events from the tap, which still looks enabled. `KeyAccess` detects this from the tap's own event mask; the popover and Settings then offer "Reset and Reopen".
+
 ## Linux port (`linux/`)
 
 GNOME/Wayland version, see `linux/README.md`. Build `.deb` packages via Docker with `linux/build.sh` (`ARCHES=amd64` for one arch); output in `linux/dist/`.

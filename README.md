@@ -89,7 +89,13 @@ quyền thông báo khi có cảnh báo đầu tiên. Nhiệt độ và quạt t
 ghi "Not available".
 
 **Khi cập nhật:** thoát app, chép đè bản mới rồi làm lại bước 2–3. Nếu app không nhận phím, xóa
-nKeyboard khỏi danh sách Accessibility rồi thêm lại.
+nKeyboard khỏi danh sách Accessibility rồi thêm lại. Nếu vẫn không được, bấm biểu tượng nKeyboard trên
+thanh menu: khi thấy "macOS is blocking the keys", bấm **Reset and Reopen**. Hoặc chạy lệnh dưới rồi
+thoát và mở lại app:
+
+```bash
+tccutil reset ListenEvent noah.nKeyboard
+```
 
 ## Build cho macOS
 

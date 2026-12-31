@@ -119,6 +119,8 @@ class InputSourceManager: ObservableObject {
         }
     }
     @Published var hasAccessibility: Bool = false
+    /// macOS keeps the keys from the app although Accessibility is granted, see `KeyAccess`.
+    @Published var isKeyAccessBlocked: Bool = false
     @Published var isVietnamese: Bool = false
     @Published var isReverting: Bool = false
     @Published var revertProgress: Double = 1.0
@@ -194,6 +196,19 @@ class InputSourceManager: ObservableObject {
                 CFMachPortInvalidate(tap)
                 self.eventTap = nil
             }
+            let blocked = trusted && KeyAccess.isBlocked()
+            if self.isKeyAccessBlocked != blocked { self.isKeyAccessBlocked = blocked }
+        }
+    }
+
+    func repairKeyAccess() {
+        // Without the reset, the user can still remove the entry by hand.
+        if !KeyAccess.resetAndReopen() {
+            NSWorkspace.shared.open(
+                URL(
+                    string:
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+                )!)
         }
     }
 

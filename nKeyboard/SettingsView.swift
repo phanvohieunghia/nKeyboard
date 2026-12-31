@@ -68,6 +68,14 @@ struct SettingsView: View {
                         Button("Open System Settings") { manager.openAccessibilitySettings() }
                     }
                 }
+                if manager.isKeyAccessBlocked {
+                    LabeledContent {
+                        Button("Reset and Reopen") { manager.repairKeyAccess() }
+                    } label: {
+                        Text("Input Monitoring")
+                        Text("Belongs to another copy of nKeyboard, so macOS blocks the keys")
+                    }
+                }
                 LabeledContent("Notifications") {
                     switch notifier.status {
                     case .denied:
