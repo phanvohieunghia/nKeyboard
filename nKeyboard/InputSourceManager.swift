@@ -185,7 +185,16 @@ class InputSourceManager: ObservableObject {
 
     private func checkAccessibility() {
         let trusted = AXIsProcessTrusted()
-        DispatchQueue.main.async { self.hasAccessibility = trusted }
+        DispatchQueue.main.async {
+            self.hasAccessibility = trusted
+            // Keys can only be read with the permission, which often comes after the launch.
+            if trusted, self.eventTap == nil {
+                self.startKeyEventTap()
+            } else if !trusted, let tap = self.eventTap {
+                CFMachPortInvalidate(tap)
+                self.eventTap = nil
+            }
+        }
     }
 
     func openAccessibilitySettings() {
