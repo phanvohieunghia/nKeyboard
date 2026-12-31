@@ -12,6 +12,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case telex
     case moveWindow
     case ports
+    case tunnels
     case monitor
     case alerts
     case uninstaller
@@ -23,6 +24,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .telex: "Vietnamese Telex"
         case .moveWindow: "Move window to next screen"
         case .ports: "Listening ports"
+        case .tunnels: "SSH tunnels"
         case .monitor: "System monitor"
         case .alerts: "Alerts"
         case .uninstaller: "Uninstall apps"
@@ -34,6 +36,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .telex: "Built-in Vietnamese typing and its shortcut"
         case .moveWindow: "Shortcut that moves the front window"
         case .ports: "Page that lists and stops local servers"
+        case .tunnels: "Saved ssh -L commands, opened with a switch"
         case .monitor: "Menu bar values, charts, memory and disk lists"
         case .alerts: "Notifications when a monitored value is high"
         case .uninstaller: "Trash button next to apps on the disk page"
@@ -79,6 +82,7 @@ class AppFeatures: ObservableObject {
         switch page {
         case .overview, .monitor: isOn(.monitor)
         case .ports: isOn(.ports)
+        case .tunnels: isOn(.tunnels)
         case .settings: true
         }
     }

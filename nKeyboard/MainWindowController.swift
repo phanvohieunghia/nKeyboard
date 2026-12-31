@@ -6,12 +6,13 @@
 import AppKit
 import SwiftUI
 
-/// Owns the app's only window: monitor, listening ports and settings.
+/// Owns the app's only window: monitor, listening ports, SSH tunnels and settings.
 class MainWindowController: NSObject, NSWindowDelegate {
     private let features: AppFeatures
     private let manager: InputSourceManager
     private let monitor: SystemMonitor
     private let notifier: AlertNotifier
+    private let tunnels: TunnelManager
     private let scanner = PortScanner()
     private let folderScanner = FolderScanner()
     private let navigation = AppNavigation()
@@ -19,12 +20,13 @@ class MainWindowController: NSObject, NSWindowDelegate {
 
     init(
         features: AppFeatures, manager: InputSourceManager, monitor: SystemMonitor,
-        notifier: AlertNotifier
+        notifier: AlertNotifier, tunnels: TunnelManager
     ) {
         self.features = features
         self.manager = manager
         self.monitor = monitor
         self.notifier = notifier
+        self.tunnels = tunnels
     }
 
     func show(_ page: AppPage) {
@@ -58,9 +60,9 @@ class MainWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(
             rootView: MainView(
-                navigation: navigation, features: features, monitor: monitor, manager: manager,
-                notifier: notifier,
-                scanner: scanner, folderScanner: folderScanner))
+                navigation: navigation, features: features, monitor: monitor,
+                tunnels: tunnels, manager: manager, notifier: notifier, scanner: scanner,
+                folderScanner: folderScanner))
         window.setContentSize(size)
         window.delegate = self
         window.center()

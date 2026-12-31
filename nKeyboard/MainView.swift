@@ -11,6 +11,7 @@ enum AppPage: Hashable {
     case overview
     case monitor(MetricGroup)
     case ports
+    case tunnels
     case settings
 }
 
@@ -24,6 +25,7 @@ struct MainView: View {
     @ObservedObject var navigation: AppNavigation
     @ObservedObject var features: AppFeatures
     @ObservedObject var monitor: SystemMonitor
+    @ObservedObject var tunnels: TunnelManager
     let manager: InputSourceManager
     let notifier: AlertNotifier
     let scanner: PortScanner
@@ -46,6 +48,11 @@ struct MainView: View {
                     if features.isOn(.ports) {
                         Label("Listening Ports", systemImage: "powerplug").tag(AppPage.ports)
                     }
+                    if features.isOn(.tunnels) {
+                        Label("SSH Tunnels", systemImage: "network")
+                            .badge(tunnels.openCount)
+                            .tag(AppPage.tunnels)
+                    }
                     Label("Settings", systemImage: "gearshape").tag(AppPage.settings)
                 }
             }
@@ -67,6 +74,9 @@ struct MainView: View {
                 PortListView(scanner: scanner)
                     .onAppear { scanner.refresh() }
                     .navigationTitle("Listening Ports")
+            case .tunnels:
+                TunnelListView(manager: tunnels)
+                    .navigationTitle("SSH Tunnels")
             case .settings:
                 SettingsView(
                     features: features, manager: manager, windowMover: manager.windowMover,

@@ -12,8 +12,10 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var manager: InputSourceManager
     @ObservedObject var features: AppFeatures
+    @ObservedObject var tunnels: TunnelManager
     let openSettings: () -> Void
     let openPorts: () -> Void
+    let openTunnels: () -> Void
     let openMonitor: () -> Void
 
     var body: some View {
@@ -74,12 +76,31 @@ struct ContentView: View {
                 "Auto-revert to EN", detail: formatTimeout(manager.timeout),
                 isOn: $manager.isEnabled)
 
-            if features.isOn(.ports) || features.isOn(.monitor) { Divider() }
+            if features.isOn(.tunnels), !tunnels.tunnels.isEmpty {
+                Divider()
+                // Keeps the popover short: the others are on the tunnels page.
+                ForEach(tunnels.tunnels.prefix(6)) { tunnel in
+                    switchRow(
+                        tunnel.title, detail: tunnelDetail(tunnel),
+                        isOn: tunnels.binding(for: tunnel))
+                }
+            }
+
+            if [.ports, .tunnels, .monitor].contains(where: features.isOn) { Divider() }
             if features.isOn(.ports) { windowRow("Listening ports", action: openPorts) }
+            if features.isOn(.tunnels) { windowRow("SSH tunnels", action: openTunnels) }
             if features.isOn(.monitor) { windowRow("System monitor", action: openMonitor) }
         }
         .padding(14)
         .frame(width: 240)
+    }
+
+    private func tunnelDetail(_ tunnel: SSHTunnel) -> String {
+        switch tunnels.state(of: tunnel) {
+        case .closed, .open: ":\(tunnel.localPort)"
+        case .connecting: "Connecting…"
+        case .failed: "Failed"
+        }
     }
 
     private func windowRow(_ title: String, action: @escaping () -> Void) -> some View {
@@ -98,7 +119,7 @@ struct ContentView: View {
 
     private func switchRow(_ title: String, detail: String?, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 6) {
-            Text(title)
+            Text(title).lineLimit(1).truncationMode(.middle)
             Spacer()
             if let detail {
                 Text(detail)
@@ -115,6 +136,6 @@ struct ContentView: View {
 
 #Preview {
     ContentView(
-        manager: InputSourceManager(), features: AppFeatures(), openSettings: {}, openPorts: {},
-        openMonitor: {})
+        manager: InputSourceManager(), features: AppFeatures(), tunnels: TunnelManager(),
+        openSettings: {}, openPorts: {}, openTunnels: {}, openMonitor: {})
 }

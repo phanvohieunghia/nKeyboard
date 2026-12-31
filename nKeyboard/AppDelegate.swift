@@ -16,8 +16,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var manager = InputSourceManager(features: features)
     private let monitor = SystemMonitor()
     private let notifier = AlertNotifier()
+    private let tunnels = TunnelManager()
     private lazy var window = MainWindowController(
-        features: features, manager: manager, monitor: monitor, notifier: notifier)
+        features: features, manager: manager, monitor: monitor, notifier: notifier,
+        tunnels: tunnels)
     private var monitorItems: MonitorStatusItems?
     private var cancellables = Set<AnyCancellable>()
 
@@ -81,15 +83,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
         let content = NSHostingController(
             rootView: ContentView(
-                manager: manager, features: features,
+                manager: manager, features: features, tunnels: tunnels,
                 openSettings: { [weak self] in self?.showSettings() },
                 openPorts: { [weak self] in self?.showPorts() },
+                openTunnels: { [weak self] in self?.showTunnels() },
                 openMonitor: { [weak self] in self?.showMonitor() }))
         // Let the popover follow the content's height.
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
 
         startMonitor()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        tunnels.closeAll()
     }
 
     private func startMonitor() {
@@ -109,6 +116,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in
                 guard let self else { return }
                 monitor.isActive = features.isOn(.monitor)
+                if !features.isOn(.tunnels) { tunnels.closeAll() }
             }
             .store(in: &cancellables)
     }
@@ -121,6 +129,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showPorts() {
         popover.performClose(nil)
         window.show(.ports)
+    }
+
+    @objc private func showTunnels() {
+        popover.performClose(nil)
+        window.show(.tunnels)
     }
 
     @objc private func showMonitor() {
@@ -157,6 +170,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             title: "Listening Ports…", action: #selector(showPorts), keyEquivalent: "")
         portsItem.target = self
         if features.isOn(.ports) { menu.addItem(portsItem) }
+        let tunnelsItem = NSMenuItem(
+            title: "SSH Tunnels…", action: #selector(showTunnels), keyEquivalent: "")
+        tunnelsItem.target = self
+        if features.isOn(.tunnels) { menu.addItem(tunnelsItem) }
         let monitorItem = NSMenuItem(
             title: "System Monitor…", action: #selector(showMonitor), keyEquivalent: "")
         monitorItem.target = self
