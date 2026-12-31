@@ -5,6 +5,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// SSH tunnels page: the saved tunnels, with a switch to open and close each one.
 struct TunnelListView: View {
@@ -147,6 +148,7 @@ private struct TunnelForm: View {
     @State private var sshPort: String
     @State private var localPort: String
     @State private var remotePort: String
+    @State private var isChoosingKey = false
     private let isNew: Bool
 
     init(tunnel: SSHTunnel, save: @escaping (SSHTunnel) -> Void) {
@@ -166,6 +168,7 @@ private struct TunnelForm: View {
                     TextField("Name", text: $tunnel.name, prompt: Text("Optional"))
                     TextField("Server", text: $tunnel.server, prompt: Text(verbatim: "user@ip"))
                     TextField("SSH port", text: $sshPort, prompt: Text(verbatim: "22"))
+                    keyRow
                 }
                 Section {
                     TextField("Port on this Mac", text: $localPort, prompt: Text("e.g. 12646"))
@@ -183,6 +186,12 @@ private struct TunnelForm: View {
                 }
             }
             .formStyle(.grouped)
+            .fileImporter(isPresented: $isChoosingKey, allowedContentTypes: [.data]) {
+                if case .success(let url) = $0 { tunnel.keyPath = privateKey(url).path }
+            }
+            .fileDialogDefaultDirectory(.homeDirectory.appending(path: ".ssh"))
+            .fileDialogBrowserOptions(.includeHiddenFiles)
+            .fileDialogMessage("Choose the private key, the file without .pub")
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -198,6 +207,35 @@ private struct TunnelForm: View {
         }
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var keyRow: some View {
+        LabeledContent("SSH key") {
+            if let path = tunnel.keyPath {
+                Text((path as NSString).lastPathComponent)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(path)
+                Button {
+                    tunnel.keyPath = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.borderless)
+                .help("Let ssh pick the key")
+                .accessibilityLabel("Remove the SSH key")
+            } else {
+                Text("Automatic").foregroundStyle(.secondary)
+            }
+            Button("Choose…") { isChoosingKey = true }
+        }
+    }
+
+    /// The two halves of a key sit side by side: take the private one if the public one was chosen.
+    private func privateKey(_ url: URL) -> URL {
+        let other = url.deletingPathExtension()
+        return url.pathExtension == "pub" && FileManager.default.fileExists(atPath: other.path)
+            ? other : url
     }
 
     /// The tunnel as typed. Text that isn't a number gives port 0, which isn't valid.

@@ -14,6 +14,8 @@ struct SSHTunnel: Codable, Identifiable, Equatable {
     var server = ""
     /// Nil leaves the choice to `ssh`: 22, or what `~/.ssh/config` says.
     var sshPort: Int?
+    /// Path of the private key. Nil leaves the choice to `ssh`.
+    var keyPath: String?
     var localPort = 0
     /// Host as seen from the server: `127.0.0.1` is the server itself.
     var remoteHost = "127.0.0.1"
@@ -23,11 +25,21 @@ struct SSHTunnel: Codable, Identifiable, Equatable {
     var url: URL? { URL(string: "http://localhost:\(localPort)") }
 
     /// What the user would type in a terminal.
-    var command: String { (["ssh", "-N"] + connectionArguments + [server]).joined(separator: " ") }
+    var command: String {
+        let key = keyPath.map { path in
+            path.contains(where: { !$0.isLetter && !$0.isNumber && !"/._-".contains($0) })
+                ? "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'"
+                : (path as NSString).abbreviatingWithTildeInPath
+        }
+        return (["ssh", "-N"] + arguments(key: key) + [server]).joined(separator: " ")
+    }
 
-    var connectionArguments: [String] {
+    var connectionArguments: [String] { arguments(key: keyPath) }
+
+    private func arguments(key: String?) -> [String] {
         ["-L", "\(localPort):\(remoteHost):\(remotePort)"]
             + (sshPort.map { ["-p", String($0)] } ?? [])
+            + (key.map { ["-i", $0] } ?? [])
     }
 
     var isValid: Bool {
@@ -120,7 +132,7 @@ class TunnelManager: ObservableObject {
         let connection = Connection()
         let process = connection.process
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
-        let options = [
+        var options = [
             "ConnectTimeout=10",
             "ExitOnForwardFailure=yes",
             // Notice a dead connection, after sleep or a network change.
@@ -132,6 +144,8 @@ class TunnelManager: ObservableObject {
             "PermitLocalCommand=yes",
             "LocalCommand=echo \(Self.openMarker)",
         ]
+        // Else the agent's keys are tried too, and the server may refuse after too many.
+        if tunnel.keyPath != nil { options.append("IdentitiesOnly=yes") }
         process.arguments =
             ["-N", "-T"] + options.flatMap { ["-o", $0] } + tunnel.connectionArguments
             + ["--", tunnel.server]
@@ -213,6 +227,13 @@ class TunnelManager: ObservableObject {
         }
         if output.contains("Host key verification failed") {
             return "The server isn't trusted: connect once in Terminal"
+        }
+        if let path = tunnel.keyPath {
+            let name = (path as NSString).lastPathComponent
+            if output.contains("not accessible") { return "SSH key \(name) can't be read" }
+            if output.contains("UNPROTECTED PRIVATE KEY FILE") {
+                return "Other users can read \(name): run chmod 600 on it"
+            }
         }
         if output.contains("Permission denied") {
             return "Login refused: wrong user, password or SSH key"
