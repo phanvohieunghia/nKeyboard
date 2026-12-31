@@ -87,6 +87,9 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("About") {
+                LabeledContent("Version") { Text(version).textSelection(.enabled) }
+            }
         }
         .formStyle(.grouped)
         .onAppear { notifier.refreshStatus() }
@@ -94,6 +97,15 @@ struct SettingsView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
         ) { _ in notifier.refreshStatus() }
+    }
+
+    /// Only releases get their number, from the git tag: the one in the Xcode project never changes.
+    private var version: String {
+        #if DEBUG
+            "Development build"
+        #else
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        #endif
     }
 
     private var alerts: some View {
