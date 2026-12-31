@@ -48,6 +48,8 @@ struct MonitorPopoverView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // The only control, so it gets the focus on opening: the ring would always show.
+            .focusEffectDisabled()
         }
         .padding(14)
         .frame(width: 270)
