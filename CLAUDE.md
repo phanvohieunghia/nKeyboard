@@ -29,15 +29,17 @@ nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboar
 
 **`AppDelegate`** observes `manager.$isVietnamese`, `manager.$isReverting`, and `manager.$revertProgress` via Combine to update the status bar icon (`MenuBarIcon`: solid "VI" key = Vietnamese active, outlined "EN" key = English; animated circle = revert countdown).
 
-**`ContentView`** is the popover UI: status, Telex and auto-revert switches, gear button for settings, rows that open the main window on its ports and monitor pages.
+**`ContentView`** is the popover UI: status, Telex and auto-revert switches, gear button for settings, a switch per SSH tunnel, rows that open the main window on its ports, tunnels and monitor pages.
 
-**`MainWindowController` / `MainView`**: the app's only window. A sidebar lists the pages (`AppPage`): Overview (`OverviewView`, one card per group), the six monitor groups, Listening Ports and Settings. Everything that opens a page goes through `MainWindowController.show(_:)`. The views are dropped when the window closes.
+**`MainWindowController` / `MainView`**: the app's only window. A sidebar lists the pages (`AppPage`): Overview (`OverviewView`, one card per group), the six monitor groups, Listening Ports, SSH Tunnels and Settings. Everything that opens a page goes through `MainWindowController.show(_:)`. The views are dropped when the window closes.
 
 **`AppFeatures`**: which features are on (`UserDefaults` key `disabledFeatures`). Turning one off hides its pages, menu entries and settings, and stops its work: ask `isOn(_:)` before doing anything for a feature. Auto-revert has its own switch, `InputSourceManager.isEnabled`; it only controls the countdown, never the event tap, which Telex and the shortcuts need.
 
 **`SettingsView`**: settings page with the feature switches, the timeout picker, two `HotkeyRecorderView` instances (Telex toggle and move-window hotkey), the pause between alerts and the permissions (Accessibility, notifications).
 
 **`PortListView` / `PortScanner`**: page of the main window (also opened from the popover or the status item's right-click menu) listing the user's listening TCP ports (via `lsof`, macOS services hidden, rescanned each time the window becomes key). Shown as a flat list or, via `PortTree`, grouped by the folder each process runs in. Click a row to open it in Chrome; the kill button sends SIGTERM after an inline confirmation, then offers SIGKILL if the process ignores it.
+
+**`TunnelListView` / `TunnelManager`**: page of the main window listing saved `ssh -L` tunnels (`SSHTunnel`, JSON in `UserDefaults`, key `sshTunnels`), also switched from the popover. Each open tunnel is one `/usr/bin/ssh -N` process, known to be connected when its `LocalCommand` prints a marker. Runs in batch mode: SSH keys only, and the server must already be in `known_hosts`. All tunnels close when the app quits or the feature is turned off.
 
 **System monitor** (six groups: CPU, GPU, RAM, disk, sensors, network):
 - `MonitorModel`: `MetricGroup`, `MetricKey` (every measured number, with its name and unit), `MetricReading` (a missing key means "couldn't be read", never a made-up value) and `MonitorSettings` (JSON in `UserDefaults`, key `monitorSettings`). To add a value, add a `MetricKey`, fill it in the sampler and list it in the group's `detailKeys` / `popoverKeys` / `overviewKeys` / `menuBarKeys` / `charts`.

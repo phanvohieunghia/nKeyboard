@@ -11,6 +11,7 @@ nhớ tắt tiếng Việt trước khi gõ lệnh, code hay mật khẩu.
 - 🔁 Phím tắt bật/tắt tiếng Việt
 - 🖥️ Phím tắt chuyển cửa sổ đang mở sang màn hình kế tiếp
 - 🔌 Xem các port đang mở, bấm để mở trong Chrome hoặc tắt tiến trình giữ port (chỉ macOS)
+- 🔐 Lưu các lệnh `ssh -L` và bật/tắt tunnel bằng công tắc (chỉ macOS)
 - 📊 Theo dõi CPU, GPU, RAM, ổ đĩa, nhiệt độ, quạt và mạng ngay trên thanh menu, có biểu đồ và
   thông báo khi một chỉ số tăng vọt hoặc gần đầy (chỉ macOS)
 
