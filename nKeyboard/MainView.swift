@@ -49,7 +49,7 @@ struct MainView: View {
                         Label("Listening Ports", systemImage: "powerplug").tag(AppPage.ports)
                     }
                     if features.isOn(.tunnels) {
-                        Label("SSH Tunnels", systemImage: "network")
+                        Label("SSH Tunnels", systemImage: "terminal")
                             .badge(tunnels.openCount)
                             .tag(AppPage.tunnels)
                     }

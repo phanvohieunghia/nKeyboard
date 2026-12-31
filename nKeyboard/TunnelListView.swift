@@ -18,7 +18,7 @@ struct TunnelListView: View {
         VStack(spacing: 0) {
             if manager.tunnels.isEmpty {
                 ContentUnavailableView {
-                    Label("No tunnels", systemImage: "network")
+                    Label("No tunnels", systemImage: "terminal")
                 } description: {
                     Text("Save an ssh -L command to open and close it with a switch.")
                 } actions: {
