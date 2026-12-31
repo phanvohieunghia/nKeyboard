@@ -28,6 +28,7 @@ struct MainView: View {
     @ObservedObject var tunnels: TunnelManager
     let manager: InputSourceManager
     let notifier: AlertNotifier
+    let hider: MenuBarHider
     let scanner: PortScanner
     let folderScanner: FolderScanner
 
@@ -81,7 +82,7 @@ struct MainView: View {
                 SettingsView(
                     features: features, manager: manager, windowMover: manager.windowMover,
                     monitor: monitor,
-                    notifier: notifier
+                    notifier: notifier, hider: hider
                 )
                 .navigationTitle("Settings")
             }

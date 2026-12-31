@@ -17,9 +17,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let monitor = SystemMonitor()
     private let notifier = AlertNotifier()
     private let tunnels = TunnelManager()
+    private let hider = MenuBarHider()
     private lazy var window = MainWindowController(
         features: features, manager: manager, monitor: monitor, notifier: notifier,
-        tunnels: tunnels)
+        tunnels: tunnels, hider: hider)
     private var monitorItems: MonitorStatusItems?
     private var cancellables = Set<AnyCancellable>()
 
@@ -83,7 +84,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
         let content = NSHostingController(
             rootView: ContentView(
-                manager: manager, features: features, tunnels: tunnels,
+                manager: manager, features: features, tunnels: tunnels, hider: hider,
                 openSettings: { [weak self] in self?.showSettings() },
                 openPorts: { [weak self] in self?.showPorts() },
                 openTunnels: { [weak self] in self?.showTunnels() },
@@ -93,6 +94,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = content
 
         startMonitor()
+        // After the first readings, which create the monitor's own items.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [hider] in hider.start() }
+    }
+
+    /// Opening the app again is the way back in when its own menu bar icon is hidden.
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication, hasVisibleWindows: Bool
+    ) -> Bool {
+        showSettings()
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -136,6 +147,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.show(.tunnels)
     }
 
+    @objc private func toggleIcons() { hider.isHiding.toggle() }
+
     @objc private func showMonitor() {
         popover.performClose(nil)
         window.show(.overview)
@@ -178,6 +191,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             title: "System Monitor…", action: #selector(showMonitor), keyEquivalent: "")
         monitorItem.target = self
         if features.isOn(.monitor) { menu.addItem(monitorItem) }
+        let hideItem = NSMenuItem(
+            title: hider.isHiding ? "Show Hidden Icons" : "Hide Menu Bar Icons",
+            action: #selector(toggleIcons), keyEquivalent: "")
+        hideItem.target = self
+        if hider.isEnabled { menu.addItem(hideItem) }
         let settingsItem = NSMenuItem(
             title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self

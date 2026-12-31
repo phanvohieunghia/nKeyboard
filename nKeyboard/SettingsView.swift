@@ -14,6 +14,7 @@ struct SettingsView: View {
     @ObservedObject var windowMover: WindowMover
     @ObservedObject var monitor: SystemMonitor
     @ObservedObject var notifier: AlertNotifier
+    @ObservedObject var hider: MenuBarHider
 
     private let recorderWidth: CGFloat = 150
 
@@ -41,6 +42,7 @@ struct SettingsView: View {
                     featureToggle(.uninstaller)
                 }
             }
+            menuBar
             Section("Typing") {
                 Picker("Revert to EN after", selection: $manager.timeout) {
                     ForEach([1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0], id: \.self) {
@@ -108,6 +110,31 @@ struct SettingsView: View {
         #endif
     }
 
+    private var menuBar: some View {
+        Section {
+            toggle(
+                "Hide menu bar icons",
+                detail: "Adds a divider to the menu bar, for any app's icons",
+                isOn: $hider.isEnabled)
+            if hider.isEnabled {
+                Toggle("Hide them now", isOn: $hider.isHiding)
+            }
+        } header: {
+            Text("Menu bar")
+        } footer: {
+            if hider.isEnabled {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(
+                        "Hold ⌘ and drag the divider: the icons on its left get hidden. "
+                            + "Click the divider to hide them.")
+                    if hider.hasFailed {
+                        Text("macOS didn't hide the icons on this screen.").foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+    }
+
     private var alerts: some View {
         Section("Alerts") {
             Picker("Wait before repeating an alert", selection: $monitor.settings.alertPause) {
@@ -155,5 +182,5 @@ func formatTimeout(_ seconds: Double) -> String {
     SettingsView(
         features: AppFeatures(), manager: InputSourceManager(), windowMover: WindowMover(),
         monitor: SystemMonitor(),
-        notifier: AlertNotifier())
+        notifier: AlertNotifier(), hider: MenuBarHider())
 }
