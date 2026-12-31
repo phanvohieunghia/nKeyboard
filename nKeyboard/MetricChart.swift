@@ -20,9 +20,19 @@ struct MetricChart: View {
 
     private var unit: MetricUnit { spec.keys[0].unit }
 
+    /// Time the axis covers, in seconds.
+    private var span: Double { interval * Double(SystemMonitor.historyLength) }
+
+    /// The samples the time axis covers. After a pause, such as sleep, older ones are left in the
+    /// history, and Swift Charts would draw them outside the chart.
+    private var visible: [MetricSample] {
+        guard let end = history.last?.date else { return [] }
+        return history.filter { $0.date >= end.addingTimeInterval(-span) }
+    }
+
     private var hovered: MetricSample? {
         hoverDate.flatMap { date in
-            history.min {
+            visible.min {
                 abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
             }
         }
@@ -30,7 +40,6 @@ struct MetricChart: View {
 
     var body: some View {
         let end = history.last?.date ?? .now
-        let span = interval * Double(SystemMonitor.historyLength)
         VStack(alignment: .leading, spacing: isCompact ? 4 : 8) {
             legend
             chart
@@ -63,7 +72,7 @@ struct MetricChart: View {
     private var chart: some View {
         Chart {
             ForEach(spec.keys, id: \.self) { key in
-                ForEach(history) { sample in
+                ForEach(visible) { sample in
                     if let value = sample.values[key] {
                         // Two filled areas would hide each other, so only a lone line gets one.
                         if spec.keys.count == 1 {
@@ -134,7 +143,7 @@ struct MetricChart: View {
     /// Top of the vertical axis: fixed for percentages and temperatures, so that small wiggles
     /// don't look dramatic.
     private var top: Double {
-        let highest = history.flatMap { sample in spec.keys.compactMap { sample.values[$0] } }.max()
+        let highest = visible.flatMap { sample in spec.keys.compactMap { sample.values[$0] } }.max()
         return switch unit {
         case .percent: 100
         case .temperature: max(110, highest ?? 0)
