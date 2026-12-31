@@ -121,8 +121,6 @@ class TunnelManager: ObservableObject {
         let process = connection.process
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
         let options = [
-            // There is no terminal to ask for a password in: fail instead of waiting.
-            "BatchMode=yes",
             "ConnectTimeout=10",
             "ExitOnForwardFailure=yes",
             // Notice a dead connection, after sleep or a network change.
@@ -137,6 +135,7 @@ class TunnelManager: ObservableObject {
         process.arguments =
             ["-N", "-T"] + options.flatMap { ["-o", $0] } + tunnel.connectionArguments
             + ["--", tunnel.server]
+        process.environment = AskPass.environment(title: tunnel.title)
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output
@@ -213,10 +212,10 @@ class TunnelManager: ObservableObject {
             return "The server's key has changed: check that it is really your server"
         }
         if output.contains("Host key verification failed") {
-            return "Unknown server: connect once in Terminal to trust it"
+            return "The server isn't trusted: connect once in Terminal"
         }
         if output.contains("Permission denied") {
-            return "Login refused: an SSH key is needed, passwords aren't supported"
+            return "Login refused: wrong user, password or SSH key"
         }
         return output.split(whereSeparator: \.isNewline).last.map(String.init)
             ?? "Couldn't connect"

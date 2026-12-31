@@ -8,6 +8,14 @@
 import SwiftUI
 
 @main
+enum Launcher {
+    static func main() {
+        // `ssh` starts the app again to ask for a password: that copy must do nothing else.
+        AskPass.runIfNeeded()
+        nKeyboardApp.main()
+    }
+}
+
 struct nKeyboardApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 

@@ -17,7 +17,7 @@ Line length is 100 characters (configured in `.swift-format`).
 
 nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboard input source from Vietnamese back to English after a configurable idle timeout.
 
-**Entry point:** `nKeyboardApp` uses `@NSApplicationDelegateAdaptor` to hand off to `AppDelegate`, which owns the `NSStatusItem`, `NSPopover`, and a single `InputSourceManager` instance. The app runs as `.accessory` (no Dock icon).
+**Entry point:** `Launcher` starts `nKeyboardApp`, which uses `@NSApplicationDelegateAdaptor` to hand off to `AppDelegate`, which owns the `NSStatusItem`, `NSPopover`, and a single `InputSourceManager` instance. The app runs as `.accessory` (no Dock icon).
 
 **`InputSourceManager`** (the core model, `ObservableObject`) manages:
 - Detecting the current input source via `TISCopyCurrentKeyboardInputSource` (Carbon/TIS)
@@ -39,7 +39,7 @@ nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboar
 
 **`PortListView` / `PortScanner`**: page of the main window (also opened from the popover or the status item's right-click menu) listing the user's listening TCP ports (via `lsof`, macOS services hidden, rescanned each time the window becomes key). Shown as a flat list or, via `PortTree`, grouped by the folder each process runs in. Click a row to open it in Chrome; the kill button sends SIGTERM after an inline confirmation, then offers SIGKILL if the process ignores it.
 
-**`TunnelListView` / `TunnelManager`**: page of the main window listing saved `ssh -L` tunnels (`SSHTunnel`, JSON in `UserDefaults`, key `sshTunnels`), also switched from the popover. Each open tunnel is one `/usr/bin/ssh -N` process, known to be connected when its `LocalCommand` prints a marker. Runs in batch mode: SSH keys only, and the server must already be in `known_hosts`. All tunnels close when the app quits or the feature is turned off.
+**`TunnelListView` / `TunnelManager`**: page of the main window listing saved `ssh -L` tunnels (`SSHTunnel`, JSON in `UserDefaults`, key `sshTunnels`), also switched from the popover. Each open tunnel is one `/usr/bin/ssh -N` process, known to be connected when its `LocalCommand` prints a marker. Passwords, key passphrases and new servers are asked by `AskPass`: `ssh` starts the app's own executable as its `SSH_ASKPASS` program, which `Launcher` (the entry point) detects before the app starts. Answers are never saved. All tunnels close when the app quits or the feature is turned off.
 
 **System monitor** (six groups: CPU, GPU, RAM, disk, sensors, network):
 - `MonitorModel`: `MetricGroup`, `MetricKey` (every measured number, with its name and unit), `MetricReading` (a missing key means "couldn't be read", never a made-up value) and `MonitorSettings` (JSON in `UserDefaults`, key `monitorSettings`). To add a value, add a `MetricKey`, fill it in the sampler and list it in the group's `detailKeys` / `popoverKeys` / `overviewKeys` / `menuBarKeys` / `charts`.
