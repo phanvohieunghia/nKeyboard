@@ -13,7 +13,6 @@ struct ContentView: View {
     @ObservedObject var manager: InputSourceManager
     @ObservedObject var features: AppFeatures
     @ObservedObject var tunnels: TunnelManager
-    @ObservedObject var hider: MenuBarHider
     let openSettings: () -> Void
     let openPorts: () -> Void
     let openTunnels: () -> Void
@@ -76,9 +75,6 @@ struct ContentView: View {
             switchRow(
                 "Auto-revert to EN", detail: formatTimeout(manager.timeout),
                 isOn: $manager.isEnabled)
-            if hider.isEnabled {
-                switchRow("Hide menu bar icons", detail: nil, isOn: $hider.isHiding)
-            }
 
             if features.isOn(.tunnels), !tunnels.tunnels.isEmpty {
                 Divider()
@@ -141,6 +137,5 @@ struct ContentView: View {
 #Preview {
     ContentView(
         manager: InputSourceManager(), features: AppFeatures(), tunnels: TunnelManager(),
-        hider: MenuBarHider(),
         openSettings: {}, openPorts: {}, openTunnels: {}, openMonitor: {})
 }
