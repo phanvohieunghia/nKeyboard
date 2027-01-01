@@ -13,7 +13,9 @@ struct ContentView: View {
     @ObservedObject var manager: InputSourceManager
     @ObservedObject var features: AppFeatures
     @ObservedObject var tunnels: TunnelManager
+    @ObservedObject var brightness: BrightnessManager
     let openSettings: () -> Void
+    let openDisplays: () -> Void
     let openPorts: () -> Void
     let openTunnels: () -> Void
     let openMonitor: () -> Void
@@ -76,6 +78,13 @@ struct ContentView: View {
                 "Auto-revert to EN", detail: formatTimeout(manager.timeout),
                 isOn: $manager.isEnabled)
 
+            if features.isOn(.brightness), !brightness.displays.isEmpty {
+                Divider()
+                ForEach(brightness.displays) {
+                    BrightnessSlider(manager: brightness, display: $0)
+                }
+            }
+
             if features.isOn(.tunnels), !tunnels.tunnels.isEmpty {
                 Divider()
                 // Keeps the popover short: the others are on the tunnels page.
@@ -86,7 +95,10 @@ struct ContentView: View {
                 }
             }
 
-            if [.ports, .tunnels, .monitor].contains(where: features.isOn) { Divider() }
+            if [.brightness, .ports, .tunnels, .monitor].contains(where: features.isOn) {
+                Divider()
+            }
+            if features.isOn(.brightness) { windowRow("Displays", action: openDisplays) }
             if features.isOn(.ports) { windowRow("Listening ports", action: openPorts) }
             if features.isOn(.tunnels) { windowRow("SSH tunnels", action: openTunnels) }
             if features.isOn(.monitor) { windowRow("System monitor", action: openMonitor) }
@@ -137,5 +149,6 @@ struct ContentView: View {
 #Preview {
     ContentView(
         manager: InputSourceManager(), features: AppFeatures(), tunnels: TunnelManager(),
-        openSettings: {}, openPorts: {}, openTunnels: {}, openMonitor: {})
+        brightness: BrightnessManager(),
+        openSettings: {}, openDisplays: {}, openPorts: {}, openTunnels: {}, openMonitor: {})
 }

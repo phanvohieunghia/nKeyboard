@@ -17,9 +17,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let monitor = SystemMonitor()
     private let notifier = AlertNotifier()
     private let tunnels = TunnelManager()
+    private let brightness = BrightnessManager()
     private lazy var window = MainWindowController(
         features: features, manager: manager, monitor: monitor, notifier: notifier,
-        tunnels: tunnels)
+        tunnels: tunnels, brightness: brightness)
     private var monitorItems: MonitorStatusItems?
     private var cancellables = Set<AnyCancellable>()
 
@@ -83,8 +84,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
         let content = NSHostingController(
             rootView: ContentView(
-                manager: manager, features: features, tunnels: tunnels,
+                manager: manager, features: features, tunnels: tunnels, brightness: brightness,
                 openSettings: { [weak self] in self?.showSettings() },
+                openDisplays: { [weak self] in self?.showDisplays() },
                 openPorts: { [weak self] in self?.showPorts() },
                 openTunnels: { [weak self] in self?.showTunnels() },
                 openMonitor: { [weak self] in self?.showMonitor() }))
@@ -110,12 +112,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.onOpen = { [weak self] in self?.window.show(.monitor($0)) }
         monitor.isActive = features.isOn(.monitor)
         monitor.start()
+        brightness.isActive = features.isOn(.brightness)
         features.$disabled
             // `@Published` fires before the change: wait for the next run loop pass.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
                 monitor.isActive = features.isOn(.monitor)
+                brightness.isActive = features.isOn(.brightness)
                 if !features.isOn(.tunnels) { tunnels.closeAll() }
             }
             .store(in: &cancellables)
@@ -124,6 +128,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showSettings() {
         popover.performClose(nil)
         window.show(.settings)
+    }
+
+    @objc private func showDisplays() {
+        popover.performClose(nil)
+        window.show(.displays)
     }
 
     @objc private func showPorts() {
@@ -154,6 +163,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.performClose(nil)
         } else {
+            brightness.refresh()
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
             // Accessory apps aren't active by default, so the popover window never
             // becomes truly key — its controls then ignore the first click and only
@@ -166,6 +176,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showContextMenu() {
         let menu = NSMenu()
+        let displaysItem = NSMenuItem(
+            title: "Displays…", action: #selector(showDisplays), keyEquivalent: "")
+        displaysItem.target = self
+        if features.isOn(.brightness) { menu.addItem(displaysItem) }
         let portsItem = NSMenuItem(
             title: "Listening Ports…", action: #selector(showPorts), keyEquivalent: "")
         portsItem.target = self

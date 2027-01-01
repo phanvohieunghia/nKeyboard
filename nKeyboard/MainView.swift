@@ -10,6 +10,7 @@ import SwiftUI
 enum AppPage: Hashable {
     case overview
     case monitor(MetricGroup)
+    case displays
     case ports
     case tunnels
     case settings
@@ -26,6 +27,7 @@ struct MainView: View {
     @ObservedObject var features: AppFeatures
     @ObservedObject var monitor: SystemMonitor
     @ObservedObject var tunnels: TunnelManager
+    let brightness: BrightnessManager
     let manager: InputSourceManager
     let notifier: AlertNotifier
     let scanner: PortScanner
@@ -45,6 +47,9 @@ struct MainView: View {
                     }
                 }
                 Section("nKeyboard") {
+                    if features.isOn(.brightness) {
+                        Label("Displays", systemImage: "sun.max").tag(AppPage.displays)
+                    }
                     if features.isOn(.ports) {
                         Label("Listening Ports", systemImage: "powerplug").tag(AppPage.ports)
                     }
@@ -70,6 +75,9 @@ struct MainView: View {
                 // Start each group with its own scroll position and hover state.
                 .id(group)
                 .navigationTitle(group.title)
+            case .displays:
+                BrightnessView(manager: brightness)
+                    .navigationTitle("Displays")
             case .ports:
                 PortListView(scanner: scanner)
                     .onAppear { scanner.refresh() }

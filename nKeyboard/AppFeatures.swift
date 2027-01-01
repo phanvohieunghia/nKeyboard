@@ -11,6 +11,7 @@ import Foundation
 enum AppFeature: String, CaseIterable, Identifiable {
     case telex
     case moveWindow
+    case brightness
     case ports
     case tunnels
     case monitor
@@ -23,6 +24,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         switch self {
         case .telex: "Vietnamese Telex"
         case .moveWindow: "Move window to next screen"
+        case .brightness: "Display brightness"
         case .ports: "Listening ports"
         case .tunnels: "SSH tunnels"
         case .monitor: "System monitor"
@@ -35,6 +37,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         switch self {
         case .telex: "Built-in Vietnamese typing and its shortcut"
         case .moveWindow: "Shortcut that moves the front window"
+        case .brightness: "Sliders for the built-in and external displays"
         case .ports: "Page that lists and stops local servers"
         case .tunnels: "Saved ssh -L commands, opened with a switch"
         case .monitor: "Menu bar values, charts, memory and disk lists"
@@ -81,6 +84,7 @@ class AppFeatures: ObservableObject {
     func isAvailable(_ page: AppPage) -> Bool {
         switch page {
         case .overview, .monitor: isOn(.monitor)
+        case .displays: isOn(.brightness)
         case .ports: isOn(.ports)
         case .tunnels: isOn(.tunnels)
         case .settings: true
