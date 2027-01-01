@@ -10,6 +10,7 @@ nhớ tắt tiếng Việt trước khi gõ lệnh, code hay mật khẩu.
 - ⏱️ Tự về English sau 5–60 giây không gõ, có đếm ngược trên thanh trạng thái
 - 🔁 Phím tắt bật/tắt tiếng Việt
 - 🖥️ Phím tắt chuyển cửa sổ đang mở sang màn hình kế tiếp
+- 🔆 Chỉnh độ sáng màn hình máy và màn hình rời bằng thanh trượt (chỉ macOS)
 - 🔌 Xem các port đang mở, bấm để mở trong Chrome hoặc tắt tiến trình giữ port (chỉ macOS)
 - 🔐 Lưu các lệnh `ssh -L` và bật/tắt tunnel bằng công tắc (chỉ macOS)
 - 📊 Theo dõi CPU, GPU, RAM, ổ đĩa, nhiệt độ, quạt và mạng ngay trên thanh menu, có biểu đồ và
@@ -88,6 +89,10 @@ biểu đồ và các tiến trình dùng nhiều nhất. Bấm **Details** đ�
 hiện trên thanh menu hay không, kiểu hiển thị (số, icon và số, biểu đồ, hình quạt), chu kỳ cập nhật và ngưỡng cảnh báo. macOS hỏi
 quyền thông báo khi có cảnh báo đầu tiên. Nhiệt độ và quạt tùy đời máy: chỉ số nào không đọc được sẽ
 ghi "Not available".
+
+**Độ sáng màn hình:** bấm biểu tượng nKeyboard để thấy thanh trượt của từng màn hình. Với màn hình rời, app
+chỉnh đèn nền qua DDC/CI (cần Mac Apple Silicon và bật DDC/CI trong menu của màn hình). Màn hình nào
+không hỗ trợ thì app chỉ làm tối hình ảnh, và trở lại bình thường khi thoát app.
 
 **Khi cập nhật:** thoát app, chép đè bản mới rồi làm lại bước 2–3. Nếu app không nhận phím, xóa
 nKeyboard khỏi danh sách Accessibility rồi thêm lại. Nếu vẫn không được, bấm biểu tượng nKeyboard trên

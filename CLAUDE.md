@@ -29,13 +29,18 @@ nKeyboard is a macOS menu bar app (no main window) that auto-reverts the keyboar
 
 **`AppDelegate`** observes `manager.$isVietnamese`, `manager.$isReverting`, and `manager.$revertProgress` via Combine to update the status bar icon (`MenuBarIcon`: solid "VI" key = Vietnamese active, outlined "EN" key = English; animated circle = revert countdown).
 
-**`ContentView`** is the popover UI: status, Telex and auto-revert switches, gear button for settings, a switch per SSH tunnel, rows that open the main window on its ports, tunnels and monitor pages.
+**`ContentView`** is the popover UI: status, Telex and auto-revert switches, gear button for settings, a brightness slider per display, a switch per SSH tunnel, rows that open the main window on its displays, ports, tunnels and monitor pages.
 
-**`MainWindowController` / `MainView`**: the app's only window. A sidebar lists the pages (`AppPage`): Overview (`OverviewView`, one card per group), the six monitor groups, Listening Ports, SSH Tunnels and Settings. Everything that opens a page goes through `MainWindowController.show(_:)`. The views are dropped when the window closes.
+**`MainWindowController` / `MainView`**: the app's only window. A sidebar lists the pages (`AppPage`): Overview (`OverviewView`, one card per group), the six monitor groups, Displays, Listening Ports, SSH Tunnels and Settings. Everything that opens a page goes through `MainWindowController.show(_:)`. The views are dropped when the window closes.
 
 **`AppFeatures`**: which features are on (`UserDefaults` key `disabledFeatures`). Turning one off hides its pages, menu entries and settings, and stops its work: ask `isOn(_:)` before doing anything for a feature. Auto-revert has its own switch, `InputSourceManager.isEnabled`; it only controls the countdown, never the event tap, which Telex and the shortcuts need.
 
 **`SettingsView`**: settings page with the feature switches, the timeout picker, two `HotkeyRecorderView` instances (Telex toggle and move-window hotkey), the pause between alerts and the permissions (Accessibility, notifications).
+
+**`BrightnessView` / `BrightnessManager`**: page of the main window with a brightness slider per connected display, also in the popover. `DisplayHardware.swift` has the three ways to change it, tried in this order, all through private functions looked up with `dlsym` except the last:
+- `SystemBrightness`: DisplayServices, for the built-in display and Apple's own.
+- `DDCBus`: DDC/CI over `IOAVService` (Apple Silicon only), for monitors that answer a read. An actor, since it sleeps between messages; only the last slider position is sent. Not yet checked with a real monitor.
+- `SoftwareDimmer`: scales the color table for the rest (Intel Macs, many TVs and adapters). Never fully black; macOS restores the table when the app quits.
 
 **`PortListView` / `PortScanner`**: page of the main window (also opened from the popover or the status item's right-click menu) listing the user's listening TCP ports (via `lsof`, macOS services hidden, rescanned each time the window becomes key). Shown as a flat list or, via `PortTree`, grouped by the folder each process runs in. Click a row to open it in Chrome; the kill button sends SIGTERM after an inline confirmation, then offers SIGKILL if the process ignores it.
 
