@@ -13,7 +13,6 @@ class MainWindowController: NSObject, NSWindowDelegate {
     private let monitor: SystemMonitor
     private let notifier: AlertNotifier
     private let tunnels: TunnelManager
-    private let hider: MenuBarHider
     private let scanner = PortScanner()
     private let folderScanner = FolderScanner()
     private let navigation = AppNavigation()
@@ -21,14 +20,13 @@ class MainWindowController: NSObject, NSWindowDelegate {
 
     init(
         features: AppFeatures, manager: InputSourceManager, monitor: SystemMonitor,
-        notifier: AlertNotifier, tunnels: TunnelManager, hider: MenuBarHider
+        notifier: AlertNotifier, tunnels: TunnelManager
     ) {
         self.features = features
         self.manager = manager
         self.monitor = monitor
         self.notifier = notifier
         self.tunnels = tunnels
-        self.hider = hider
     }
 
     func show(_ page: AppPage) {
@@ -63,8 +61,7 @@ class MainWindowController: NSObject, NSWindowDelegate {
         window.contentViewController = NSHostingController(
             rootView: MainView(
                 navigation: navigation, features: features, monitor: monitor,
-                tunnels: tunnels, manager: manager, notifier: notifier, hider: hider,
-                scanner: scanner,
+                tunnels: tunnels, manager: manager, notifier: notifier, scanner: scanner,
                 folderScanner: folderScanner))
         window.setContentSize(size)
         window.delegate = self

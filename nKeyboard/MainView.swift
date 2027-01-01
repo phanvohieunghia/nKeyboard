@@ -12,7 +12,6 @@ enum AppPage: Hashable {
     case monitor(MetricGroup)
     case ports
     case tunnels
-    case menuBar
     case settings
 }
 
@@ -29,7 +28,6 @@ struct MainView: View {
     @ObservedObject var tunnels: TunnelManager
     let manager: InputSourceManager
     let notifier: AlertNotifier
-    let hider: MenuBarHider
     let scanner: PortScanner
     let folderScanner: FolderScanner
 
@@ -55,9 +53,6 @@ struct MainView: View {
                             .badge(tunnels.openCount)
                             .tag(AppPage.tunnels)
                     }
-                    if features.isOn(.menuBar) {
-                        Label("Menu Bar", systemImage: "menubar.rectangle").tag(AppPage.menuBar)
-                    }
                     Label("Settings", systemImage: "gearshape").tag(AppPage.settings)
                 }
             }
@@ -82,9 +77,6 @@ struct MainView: View {
             case .tunnels:
                 TunnelListView(manager: tunnels)
                     .navigationTitle("SSH Tunnels")
-            case .menuBar:
-                MenuBarView(hider: hider)
-                    .navigationTitle("Menu Bar")
             case .settings:
                 SettingsView(
                     features: features, manager: manager, windowMover: manager.windowMover,

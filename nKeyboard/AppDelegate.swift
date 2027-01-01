@@ -17,10 +17,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let monitor = SystemMonitor()
     private let notifier = AlertNotifier()
     private let tunnels = TunnelManager()
-    private let hider = MenuBarHider()
     private lazy var window = MainWindowController(
         features: features, manager: manager, monitor: monitor, notifier: notifier,
-        tunnels: tunnels, hider: hider)
+        tunnels: tunnels)
     private var monitorItems: MonitorStatusItems?
     private var cancellables = Set<AnyCancellable>()
 
@@ -96,14 +95,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         startMonitor()
     }
 
-    /// Opening the app again is the way back in when its own menu bar icon is hidden.
-    func applicationShouldHandleReopen(
-        _ sender: NSApplication, hasVisibleWindows: Bool
-    ) -> Bool {
-        showSettings()
-        return false
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
         tunnels.closeAll()
     }
@@ -126,7 +117,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 monitor.isActive = features.isOn(.monitor)
                 if !features.isOn(.tunnels) { tunnels.closeAll() }
-                hider.isActive = features.isOn(.menuBar)
             }
             .store(in: &cancellables)
     }

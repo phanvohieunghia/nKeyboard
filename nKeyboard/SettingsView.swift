@@ -24,9 +24,7 @@ struct SettingsView: View {
                 toggle(
                     "Auto-revert to EN", detail: "Leaves the macOS Vietnamese keyboard when idle",
                     isOn: $manager.isEnabled)
-                ForEach([AppFeature.moveWindow, .ports, .tunnels, .menuBar, .monitor]) {
-                    featureToggle($0)
-                }
+                ForEach([AppFeature.moveWindow, .ports, .tunnels, .monitor]) { featureToggle($0) }
             } header: {
                 Text("Features")
             } footer: {
