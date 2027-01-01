@@ -52,7 +52,8 @@ actor DDCBus {
         @convention(c) (AnyObject, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> Int32
 
     private struct Monitor {
-        let service: AnyObject
+        /// Nil until it is looked up again after a screen change.
+        var service: AnyObject?
         /// The monitor's own value for full brightness, usually 100.
         let maximum: Int
     }
@@ -88,9 +89,17 @@ actor DDCBus {
         return nil
     }
 
+    /// A monitor that was connected again has a new service.
+    func forgetConnections() {
+        for display in monitors.keys { monitors[display]?.service = nil }
+    }
+
     /// Only for a display whose level was read. False if the monitor is gone.
     func setLevel(_ level: Double, of display: CGDirectDisplayID) -> Bool {
-        guard let writeI2C, let monitor = monitors[display] else { return false }
+        guard let writeI2C, let monitor = monitors[display],
+            let service = monitor.service ?? service(of: display)
+        else { return false }
+        monitors[display]?.service = service
         let value = Int((level * Double(monitor.maximum)).rounded())
         var message = DDCMessage.writeBrightness(value)
         var isSent = false
@@ -98,7 +107,7 @@ actor DDCBus {
         for _ in 0..<2 {
             usleep(10_000)
             let result = writeI2C(
-                monitor.service, Self.address, Self.hostAddress, &message, UInt32(message.count))
+                service, Self.address, Self.hostAddress, &message, UInt32(message.count))
             isSent = isSent || result == 0
         }
         return isSent

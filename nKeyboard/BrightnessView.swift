@@ -14,6 +14,12 @@ struct BrightnessView: View {
             ForEach(manager.displays) { display in
                 Section {
                     BrightnessSlider(manager: manager, display: display)
+                    if display.control == .software {
+                        LabeledContent("Backlight control") {
+                            Button("Check Again") { manager.checkAgain(display.id) }
+                                .help("The display may go black for a moment")
+                        }
+                    }
                 } footer: {
                     Text(note(display))
                 }

@@ -44,8 +44,19 @@ class BrightnessManager: ObservableObject {
 
     private let ddc = DDCBus()
     private let dimmer = SoftwareDimmer()
+    private let defaults: UserDefaults
     private var isRefreshing = false
     private var needsRefresh = false
+    /// Whether the next refresh may send commands to monitors whose level is already known.
+    private var asksMonitors = false
+    /// Last level of each monitor that answers, by `key(of:)`: kept when it disconnects.
+    private var monitorLevels: [String: Double] = [:]
+    /// Monitors that don't answer, by `key(of:)`. Saved, because asking can make a monitor with a
+    /// poor connection disconnect: they are only asked again when the user wants to.
+    private var silentMonitors: Set<String> {
+        didSet { defaults.set(silentMonitors.sorted(), forKey: Self.silentKey) }
+    }
+    private static let silentKey = "displaysWithoutDDC"
     private var screenChange: Task<Void, Never>?
     /// Levels waiting to be sent: monitors are slower than a slider, so only the last one counts.
     private var pending: [CGDirectDisplayID: Double] = [:]
@@ -54,7 +65,9 @@ class BrightnessManager: ObservableObject {
     private var changed: Set<CGDirectDisplayID> = []
     private var cancellables = Set<AnyCancellable>()
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        silentMonitors = Set(defaults.stringArray(forKey: Self.silentKey) ?? [])
         NotificationCenter.default
             .publisher(for: NSApplication.didChangeScreenParametersNotification)
             .merge(
@@ -68,6 +81,17 @@ class BrightnessManager: ObservableObject {
 
     /// Reads the displays again: their own buttons and the keyboard change them too.
     func refresh() {
+        asksMonitors = true
+        readAgain()
+    }
+
+    /// Asks a monitor that didn't answer before. It may go black for a moment.
+    func checkAgain(_ id: CGDirectDisplayID) {
+        silentMonitors.remove(Self.key(of: id))
+        refresh()
+    }
+
+    private func readAgain() {
         guard isActive else { return }
         guard !isRefreshing else {
             needsRefresh = true
@@ -77,7 +101,9 @@ class BrightnessManager: ObservableObject {
         Task {
             repeat {
                 needsRefresh = false
-                await readDisplays()
+                let asksMonitors = asksMonitors
+                self.asksMonitors = false
+                await readDisplays(askingMonitors: asksMonitors)
             } while needsRefresh
             isRefreshing = false
         }
@@ -97,6 +123,7 @@ class BrightnessManager: ObservableObject {
         guard let index = displays.firstIndex(where: { $0.id == id }) else { return }
         displays[index].level = level
         changed.insert(id)
+        if displays[index].control == .ddc { monitorLevels[Self.key(of: id)] = level }
         switch displays[index].control {
         case .system: SystemBrightness.setLevel(level, of: id)
         case .ddc: send(level, to: id)
@@ -126,11 +153,14 @@ class BrightnessManager: ObservableObject {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, isActive else { return }
             dimmer.reapply()
-            refresh()
+            await ddc.forgetConnections()
+            // Never ask the monitors here: if that made one disconnect, it would come back as
+            // another screen change, and so on forever.
+            readAgain()
         }
     }
 
-    private func readDisplays() async {
+    private func readDisplays(askingMonitors: Bool) async {
         changed = sending
         let names = Dictionary(
             NSScreen.screens.compactMap { screen in
@@ -139,7 +169,7 @@ class BrightnessManager: ObservableObject {
             }, uniquingKeysWith: { first, _ in first })
         var result: [DisplayBrightness] = []
         for id in Self.onlineDisplays() {
-            let (control, level) = await read(id)
+            let (control, level) = await read(id, askingMonitor: askingMonitors)
             result.append(
                 DisplayBrightness(
                     id: id, name: names[id] ?? "Display", isBuiltIn: CGDisplayIsBuiltin(id) != 0,
@@ -157,14 +187,35 @@ class BrightnessManager: ObservableObject {
         if result != displays { displays = result }
     }
 
-    private func read(_ id: CGDirectDisplayID) async -> (DisplayBrightness.Control, Double) {
+    private func read(
+        _ id: CGDirectDisplayID, askingMonitor: Bool
+    ) async -> (DisplayBrightness.Control, Double) {
         if let level = SystemBrightness.level(of: id) { return (.system, level) }
-        if let level = await ddc.level(of: id) { return (.ddc, level) }
-        // A monitor that answered before is only busy.
-        if let known = displays.first(where: { $0.id == id }), known.control == .ddc {
-            return (.ddc, known.level)
+        let key = Self.key(of: id)
+        if let known = monitorLevels[key] {
+            guard askingMonitor else { return (.ddc, known) }
+            // A monitor that answered before is only busy.
+            let level = await ddc.level(of: id) ?? known
+            monitorLevels[key] = level
+            return (.ddc, level)
+        }
+        if !silentMonitors.contains(key) {
+            // Noted before asking, so that a monitor that disconnects isn't asked twice.
+            silentMonitors.insert(key)
+            if let level = await ddc.level(of: id) {
+                silentMonitors.remove(key)
+                monitorLevels[key] = level
+                return (.ddc, level)
+            }
         }
         return (.software, dimmer.level(of: id))
+    }
+
+    /// Names a monitor for good, unlike its display ID.
+    private static func key(of id: CGDirectDisplayID) -> String {
+        CGDisplayCreateUUIDFromDisplayID(id).map {
+            CFUUIDCreateString(nil, $0.takeRetainedValue()) as String
+        } ?? "\(id)"
     }
 
     private static func onlineDisplays() -> [CGDirectDisplayID] {
